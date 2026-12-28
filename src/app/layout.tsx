@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   description: APP_CONFIG.description,
   applicationName: APP_CONFIG.name,
   icons: { icon: '/icon.png' },
+  other: { 'google-adsense-account': 'ca-pub-5075115846042751' },
 };
 
 export const viewport: Viewport = {
