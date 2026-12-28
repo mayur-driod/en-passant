@@ -7,7 +7,6 @@ import './globals.css';
 import { AppShell } from '@/components/app-shell';
 import { ToastViewport } from '@/components/ui/toast';
 import { APP_CONFIG } from '@/lib/config';
-import { Analytics } from '@vercel/analytics/next';
 
 export const metadata: Metadata = {
   title: {
@@ -40,7 +39,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AppShell>{children}</AppShell>
         <ToastViewport />
-        <Analytics />
       </body>
     </html>
   );
