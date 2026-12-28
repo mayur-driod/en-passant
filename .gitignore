@@ -22,3 +22,4 @@ playwright/.cache/
 # system
 .DS_Store
 *.log
+.vercel
