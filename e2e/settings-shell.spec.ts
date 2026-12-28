@@ -2,6 +2,14 @@ import { expect, test } from '@playwright/test';
 import { mockChesscom } from './fixtures';
 
 test.describe('Settings and shell', () => {
+  test('includes the Google AdSense account metadata', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('meta[name="google-adsense-account"]')).toHaveAttribute(
+      'content',
+      'ca-pub-5075115846042751',
+    );
+  });
+
   test('theme, Think First and tone persist; export downloads JSON; delete-all clears the browser data', async ({
     page,
   }) => {
