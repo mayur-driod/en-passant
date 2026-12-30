@@ -228,7 +228,7 @@ Only providers whose keys are configured should appear. Password (`credentials`)
 
 ### Production durability (PostgreSQL)
 
-Vercel's filesystem is ephemeral and not shared between instances. Set a `DATABASE_URL` (or Vercel's `POSTGRES_URL`) to move all server-owned state to PostgreSQL:
+Vercel's filesystem is ephemeral and not shared between instances. Add the database variables from the Vercel Postgres integration in **Project → Settings → Environment Variables**. The app accepts `ENPASSANT_DATABASE_URL_POOLED`, `ENPASSANT_POSTGRES_URL`, `ENPASSANT_PRISMA_DATABASE_URL`, `DATABASE_URL`, and `POSTGRES_URL`. It prefers `ENPASSANT_DATABASE_URL_POOLED` for serverless traffic, then falls back through the remaining values to the first valid PostgreSQL URL.
 
 - auth users, OAuth links and verification tokens → `auth_*` tables;
 - multiplayer rooms, games, moves and reviews → `multiplayer_rooms` / `multiplayer_games` tables;

@@ -2,14 +2,20 @@ import { Pool } from 'pg';
 
 /**
  * Shared PostgreSQL access for durable production storage (Vercel Postgres /
- * Neon, or any Postgres). Selected purely by the presence of DATABASE_URL:
- * without it the app keeps using the local JSON file stores under .data/.
+ * Neon, or any Postgres). Prefer a pooled connection string for serverless
+ * requests; without any supported URL, local JSON stores remain under .data/.
  */
-
-export function resolveDatabaseUrl(): string | null {
-  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL || null;
-  if (!url || !/^postgres(ql)?:\/\//.test(url)) return null;
-  return url;
+export function resolveDatabaseUrl(env: Record<string, string | undefined> = process.env): string | null {
+  const candidates = [
+    env.ENPASSANT_DATABASE_URL_POOLED,
+    env.DATABASE_URL,
+    env.ENPASSANT_POSTGRES_URL,
+    env.POSTGRES_URL,
+    env.ENPASSANT_PRISMA_DATABASE_URL,
+  ];
+  return candidates
+    .map((candidate) => candidate?.trim())
+    .find((candidate): candidate is string => Boolean(candidate && /^postgres(ql)?:\/\//.test(candidate))) ?? null;
 }
 
 export function postgresEnabled(): boolean {
