@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { postgresEnabled } from '@/server/db/pool';
 import { MultiplayerService, type LiveKitConfig } from './service';
 
 let singleton: MultiplayerService | null = null;
@@ -38,7 +39,7 @@ export function getMultiplayerService(): MultiplayerService {
   const dataDir = process.env.EP_DATA_DIR || join(process.cwd(), '.data');
   const dataFile = process.env.EP_DATA_FILE || join(dataDir, 'multiplayer.json');
   singleton = new MultiplayerService({
-    dataFile,
+    dataFile: postgresEnabled() ? null : dataFile,
     secret: resolveSecret(),
     livekit: resolveLiveKit(),
   });

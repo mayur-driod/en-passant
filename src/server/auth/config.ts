@@ -8,7 +8,14 @@ import {
   isSmtpConfigured,
   sendAuthEmail,
 } from './mail';
-import type { JsonAuthStore } from './store';
+import type { Adapter } from 'next-auth/adapters';
+import type { PublicUser } from './store';
+
+interface AuthStoreInterface {
+  adapter: Adapter;
+  verifyCredentials(raw: unknown): PublicUser | null | Promise<PublicUser | null>;
+  getPublicUserById(id: string): PublicUser | null | Promise<PublicUser | null>;
+}
 
 type AuthEnv = Record<string, string | undefined>;
 
@@ -39,7 +46,7 @@ export function getAuthProviderFlags(env: AuthEnv = process.env): AuthProviderFl
 
 export interface BuildAuthConfigOptions {
   env?: AuthEnv;
-  store: JsonAuthStore;
+  store: AuthStoreInterface;
   secret: string;
 }
 
@@ -109,7 +116,7 @@ export function buildAuthConfig(options: BuildAuthConfigOptions): NextAuthConfig
       authorize: async (credentials) => {
         const identifier = typeof credentials.identifier === 'string' ? credentials.identifier : '';
         const password = typeof credentials.password === 'string' ? credentials.password : '';
-        const user = options.store.verifyCredentials({ identifier, password });
+        const user = await options.store.verifyCredentials({ identifier, password });
         if (!user) return null;
         return {
           id: user.id,
@@ -139,7 +146,7 @@ export function buildAuthConfig(options: BuildAuthConfigOptions): NextAuthConfig
     callbacks: {
       async jwt({ token, user }) {
         if (user?.id) {
-          const stored = options.store.getPublicUserById(user.id);
+          const stored = await options.store.getPublicUserById(user.id);
           token.id = user.id;
           token.username = stored?.username ?? null;
           if (stored) {

@@ -2,8 +2,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { JsonAuthStore } from './store';
+import { PostgresAuthStore } from './postgres-store';
+import { postgresEnabled } from '@/server/db/pool';
 
-let storeSingleton: JsonAuthStore | null = null;
+let storeSingleton: JsonAuthStore | PostgresAuthStore | null = null;
 
 function dataDir(): string {
   return process.env.EP_DATA_DIR || join(process.cwd(), '.data');
@@ -38,9 +40,10 @@ export function resolveAuthSecret(): string {
   }
 }
 
-export function getAuthStore(): JsonAuthStore {
+export function getAuthStore(): JsonAuthStore | PostgresAuthStore {
   if (storeSingleton) return storeSingleton;
-  storeSingleton = new JsonAuthStore({ dataFile: resolveAuthDataFile() });
+  if (postgresEnabled()) storeSingleton = new PostgresAuthStore();
+  else storeSingleton = new JsonAuthStore({ dataFile: resolveAuthDataFile() });
   return storeSingleton;
 }
 

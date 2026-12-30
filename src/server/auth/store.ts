@@ -94,8 +94,12 @@ function emptyAuthState(): AuthState {
   return { schemaVersion: 1, users: {}, accounts: {}, verificationTokens: [] };
 }
 
-function normalizeEmail(email: string): string {
+export function normalizeEmailExport(email: string): string {
   return email.trim().toLowerCase();
+}
+
+function normalizeEmail(email: string): string {
+  return normalizeEmailExport(email);
 }
 
 function hashToken(token: string): string {

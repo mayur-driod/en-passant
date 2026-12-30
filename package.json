@@ -24,6 +24,7 @@
     "@radix-ui/react-select": "2.5.3",
     "@radix-ui/react-switch": "1.4.8",
     "@radix-ui/react-tooltip": "1.5.3",
+    "botid": "^1.5.17",
     "chess.js": "1.4.0",
     "clsx": "2.1.1",
     "dexie": "4.4.7",
@@ -34,6 +35,7 @@
     "next": "16.5.3",
     "next-auth": "5.0.0-beta.32",
     "nodemailer": "8.0.5",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-chessboard": "5.12.4",
     "react-dom": "19.3.1",
@@ -42,6 +44,8 @@
     "zustand": "5.1.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@electric-sql/pglite-socket": "0.3.5",
     "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
@@ -49,6 +53,7 @@
     "@testing-library/user-event": "14.6.15",
     "@types/node": "22.20.8",
     "@types/nodemailer": "8.0.2",
+    "@types/pg": "8.20.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "eslint": "9.39.5",

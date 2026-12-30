@@ -167,6 +167,84 @@ export interface PersistedState {
   reports: ReportRecord[];
 }
 
+/**
+ * One room's complete slice of the persisted state. Durable storage (Postgres)
+ * keeps exactly one document per room, so concurrent server instances can lock
+ * and update rooms independently of each other.
+ */
+export interface RoomDocument {
+  room: RoomRecord;
+  participants: ParticipantRecord[];
+  games: GameRecord[];
+  moves: MoveRecord[];
+  events: RoomEventRecord[];
+  reviews: ReviewSessionRecord[];
+  annotations: AnnotationRecord[];
+  reports: ReportRecord[];
+}
+
+/** Extract one room's slice of the state, or null when the room is unknown. */
+export function sliceRoomDocument(state: PersistedState, roomId: string): RoomDocument | null {
+  const room = state.rooms[roomId];
+  if (!room) return null;
+  const gameIds = new Set(room.gameIds);
+  if (room.currentGameId) gameIds.add(room.currentGameId);
+  return {
+    room,
+    participants: Object.values(state.participants).filter((participant) => participant.roomId === roomId),
+    games: Object.values(state.games).filter((game) => gameIds.has(game.id)),
+    moves: Object.values(state.moves)
+      .filter((moves) => moves.length > 0 && gameIds.has(moves[0].gameId))
+      .flat(),
+    events: state.events[roomId] ?? [],
+    reviews: Object.values(state.reviews).filter((review) => gameIds.has(review.gameId)),
+    annotations: Object.values(state.annotations)
+      .filter((annotations) => annotations.length > 0 && gameIds.has(annotations[0].gameId))
+      .flat(),
+    reports: state.reports.filter((report) => report.roomId === roomId),
+  };
+}
+
+/** Remove one room and everything derived from it from the state. */
+export function dropRoomFromState(state: PersistedState, roomId: string): void {
+  const room = state.rooms[roomId];
+  const gameIds = new Set<string>(room?.gameIds ?? []);
+  if (room?.currentGameId) gameIds.add(room.currentGameId);
+  // Games know their room, so stale references can never survive a drop.
+  for (const game of Object.values(state.games)) {
+    if (game.roomId === roomId) gameIds.add(game.id);
+  }
+  delete state.rooms[roomId];
+  for (const participant of Object.values(state.participants)) {
+    if (participant.roomId === roomId) delete state.participants[participant.id];
+  }
+  for (const gameId of gameIds) {
+    delete state.games[gameId];
+    delete state.moves[gameId];
+    delete state.reviews[gameId];
+    delete state.annotations[gameId];
+  }
+  delete state.events[roomId];
+  state.reports = state.reports.filter((report) => report.roomId !== roomId);
+}
+
+/** Replace one room's slice with the given document (after dropping the old one). */
+export function applyRoomDocument(state: PersistedState, doc: RoomDocument): void {
+  dropRoomFromState(state, doc.room.id);
+  state.rooms[doc.room.id] = doc.room;
+  for (const participant of doc.participants) state.participants[participant.id] = participant;
+  for (const game of doc.games) state.games[game.id] = game;
+  for (const move of doc.moves) {
+    (state.moves[move.gameId] ??= []).push(move);
+  }
+  state.events[doc.room.id] = [...doc.events];
+  for (const review of doc.reviews) state.reviews[review.gameId] = review;
+  for (const annotation of doc.annotations) {
+    (state.annotations[annotation.gameId] ??= []).push(annotation);
+  }
+  state.reports.push(...doc.reports);
+}
+
 export function emptyState(): PersistedState {
   return {
     schemaVersion: 1,

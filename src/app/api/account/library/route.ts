@@ -18,7 +18,7 @@ export async function GET() {
   const userId = session?.user?.id;
   if (!userId) return unauthorized();
   try {
-    const entry = getAccountLibraryStore().get(userId);
+    const entry = await getAccountLibraryStore().get(userId);
     return NextResponse.json({ library: entry.library, syncedAt: entry.syncedAt });
   } catch (error) {
     console.error('[account-library] read failed', { error: error instanceof Error ? error.message : 'unknown' });
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     );
   }
   try {
-    const entry = getAccountLibraryStore().merge(userId, parsed.data);
+    const entry = await getAccountLibraryStore().merge(userId, parsed.data);
     return NextResponse.json({ library: entry.library, syncedAt: entry.syncedAt });
   } catch (error) {
     console.error('[account-library] save failed', { error: error instanceof Error ? error.message : 'unknown' });
@@ -90,7 +90,7 @@ export async function DELETE(request: Request) {
   try {
     const store = getAccountLibraryStore();
     if (gameId) {
-      const result = store.removeGame(userId, gameId);
+      const result = await store.removeGame(userId, gameId);
       return NextResponse.json({
         ok: true,
         deleted: result.deleted,
@@ -99,7 +99,7 @@ export async function DELETE(request: Request) {
       });
     }
     if (noteId) {
-      const result = store.removeNote(userId, noteId);
+      const result = await store.removeNote(userId, noteId);
       return NextResponse.json({
         ok: true,
         deleted: result.deleted,
@@ -108,7 +108,7 @@ export async function DELETE(request: Request) {
       });
     }
     if (userKey) {
-      const result = store.removeUserData(userId, userKey);
+      const result = await store.removeUserData(userId, userKey);
       return NextResponse.json({
         ok: true,
         deleted: result.deleted,
@@ -116,7 +116,7 @@ export async function DELETE(request: Request) {
         syncedAt: result.entry.syncedAt,
       });
     }
-    const deleted = store.delete(userId);
+    const deleted = await store.delete(userId);
     return NextResponse.json({
       ok: true,
       deleted,

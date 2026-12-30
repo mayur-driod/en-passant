@@ -1,7 +1,9 @@
 import { join } from 'node:path';
+import { postgresEnabled } from '@/server/db/pool';
+import { PostgresAccountLibraryStore } from './postgres-store';
 import { JsonAccountLibraryStore } from './store';
 
-let storeSingleton: JsonAccountLibraryStore | null = null;
+let storeSingleton: JsonAccountLibraryStore | PostgresAccountLibraryStore | null = null;
 
 function dataDir(): string {
   return process.env.EP_DATA_DIR || join(process.cwd(), '.data');
@@ -11,9 +13,13 @@ export function resolveAccountLibraryDataFile(): string {
   return process.env.EP_LIBRARY_DATA_FILE || join(dataDir(), 'libraries.json');
 }
 
-export function getAccountLibraryStore(): JsonAccountLibraryStore {
+export function getAccountLibraryStore(): JsonAccountLibraryStore | PostgresAccountLibraryStore {
   if (storeSingleton) return storeSingleton;
-  storeSingleton = new JsonAccountLibraryStore({ dataFile: resolveAccountLibraryDataFile() });
+  if (postgresEnabled()) {
+    storeSingleton = new PostgresAccountLibraryStore();
+  } else {
+    storeSingleton = new JsonAccountLibraryStore({ dataFile: resolveAccountLibraryDataFile() });
+  }
   return storeSingleton;
 }
 

@@ -226,14 +226,22 @@ curl -s https://en-passaant.vercel.app/api/auth/providers
 
 Only providers whose keys are configured should appear. Password (`credentials`) is always present.
 
-### Production persistence limitation (important)
+### Production durability (PostgreSQL)
 
-The current server stores accounts, OAuth links, magic-link tokens and rooms in JSON files under `.data/` (or `EP_DATA_DIR`). This works locally and on a single server with a persistent disk. **Vercel's serverless filesystem is ephemeral and not shared between instances**, so on Vercel:
+Vercel's filesystem is ephemeral and not shared between instances. Set a `DATABASE_URL` (or Vercel's `POSTGRES_URL`) to move all server-owned state to PostgreSQL:
 
-- newly registered accounts, OAuth links, magic-link tokens and rooms can be lost or invisible to another instance;
-- JWT sessions still verify as long as `AUTH_SECRET` is fixed, but the user record behind the session may disappear.
+- auth users, OAuth links and verification tokens → `auth_*` tables;
+- multiplayer rooms, games, moves and reviews → `multiplayer_rooms` / `multiplayer_games` tables;
+- account libraries → `account_libraries`.
 
-For durable production accounts and rooms, move the auth adapter and room store to a shared database (the V3 specification targets PostgreSQL). That migration is not part of this change. Until then, treat Vercel as a demo/pilot deployment and document the limitation, or self-host with a persistent volume mounted at `.data` (set `EP_DATA_DIR` to the mounted path).
+Recommended setup for this project:
+
+1. In Vercel, open **Storage → Postgres → Create** (Vercel Postgres / Neon).
+2. Connect it to the En Passant project.
+3. Add or verify `DATABASE_URL` (pooled connection string preferred) in Production environment variables.
+4. Set `AUTH_SECRET` and `EP_ROOM_SECRET` to stable production secrets, then redeploy.
+
+The app creates its tables lazily on first use and keeps the JSON stores when no database URL is present. Therefore local development and self-hosting still work unchanged: no `DATABASE_URL` means `.data/` JSON is used; a persistent-volume deployment can keep that mode and set `EP_DATA_DIR` to `/var/lib/en-passant` or another mounted writable path.
 
 ---
 

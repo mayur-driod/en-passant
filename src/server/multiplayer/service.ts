@@ -241,6 +241,17 @@ export class MultiplayerService {
     this.state = this.load();
   }
 
+  /** Replace the in-memory state for a database-backed request. The state
+   * is a one-room slice; PostgreSQL owns persistence and row locking. */
+  replaceState(state: PersistedState): void {
+    this.state = state;
+  }
+
+  /** Capture the one-room state after a database-backed request. */
+  snapshotState(): PersistedState {
+    return this.state;
+  }
+
   private load(): PersistedState {
     if (!this.dataFile || !existsSync(/*turbopackIgnore: true*/ this.dataFile)) return emptyState();
     try {
