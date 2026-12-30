@@ -33,7 +33,7 @@ import type { GameView, ParticipantView, RoomSnapshot } from '@/server/multiplay
 import { playMoveSound, playSound } from '@/store/sound';
 import { useSettingsStore } from '@/store/settings';
 import { useUserStore } from '@/store/user';
-import { MediaCallPanel } from './MediaCallPanel';
+import { MediaCallPanel, releaseMediaCall } from './MediaCallPanel';
 import {
   RoomApiError,
   clearRoomToken,
@@ -249,6 +249,11 @@ export function RoomClient({ roomId }: { roomId: string }) {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [token, phase, roomId, fetchSnapshot]);
+
+  // Leaving the room page ends the optional call so no mic/camera track outlives it.
+  useEffect(() => () => {
+    void releaseMediaCall();
+  }, []);
 
   // Sound feedback for accepted moves and finished games.
   useEffect(() => {
@@ -718,6 +723,12 @@ export function RoomClient({ roomId }: { roomId: string }) {
                 keeps running; reconnect with the same browser to catch up.
               </p>
             </Card>
+            <MediaCallPanel
+              roomId={roomId}
+              token={token ?? ''}
+              displayName={snapshot.you.displayName}
+              initialPreference={snapshot.room.settings.mediaDefault}
+            />
             <Card className="p-5">
               <h2 className="text-sm font-semibold">Privacy</h2>
               <p className="mt-1.5 text-xs text-muted text-pretty">
@@ -876,7 +887,12 @@ export function RoomClient({ roomId }: { roomId: string }) {
               </Card>
             )}
 
-            <MediaCallPanel roomId={roomId} token={token ?? ''} displayName={snapshot.you.displayName} />
+            <MediaCallPanel
+              roomId={roomId}
+              token={token ?? ''}
+              displayName={snapshot.you.displayName}
+              initialPreference={snapshot.room.settings.mediaDefault}
+            />
 
             <Card className="p-4">
               <h2 className="text-sm font-semibold">Moves</h2>

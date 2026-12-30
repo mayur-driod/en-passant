@@ -1,8 +1,10 @@
 'use client';
 
+import { useSession } from 'next-auth/react';
 import { useState } from 'react';
 import { Download, StickyNote, Trash2 } from 'lucide-react';
 import { Button, Textarea } from '@/components/ui/primitives';
+import { clearAccountNote, setAccountSyncPaused } from '@/features/account/sync';
 import { repos } from '@/lib/db';
 import { renderLessonCardSvg } from '@/lib/learning/lessonCard';
 import type { Analysis, LessonNote, StoredGame } from '@/lib/types';
@@ -10,7 +12,7 @@ import { pushToast } from '@/store/toast';
 
 /**
  * Private lesson note + lesson-card export for the currently viewed moment.
- * Notes stay in local IndexedDB and export with the rest of the user's data.
+ * Notes live in local IndexedDB and sync with the signed-in player's account.
  */
 export function LessonNoteEditor({
   game,
@@ -29,8 +31,32 @@ export function LessonNoteEditor({
   note: LessonNote | undefined;
   onChanged: (note: LessonNote | undefined) => void;
 }) {
+  const { status: sessionStatus } = useSession();
+  const signedIn = sessionStatus === 'authenticated';
   const [draft, setDraft] = useState(note?.text ?? '');
   const [busy, setBusy] = useState(false);
+
+  /**
+   * Delete a note locally and, when signed in, from the account copy before the
+   * change event fires so background sync cannot resurrect it from the server.
+   */
+  async function deleteNote(id: string): Promise<string | null> {
+    let remoteError: string | null = null;
+    if (signedIn) setAccountSyncPaused(true);
+    try {
+      if (signedIn) {
+        try {
+          await clearAccountNote(id);
+        } catch (error) {
+          remoteError = error instanceof Error ? error.message : 'The account copy could not be removed.';
+        }
+      }
+      await repos.deleteNote(id);
+    } finally {
+      if (signedIn) setAccountSyncPaused(false);
+    }
+    return remoteError;
+  }
 
   async function save() {
     if (busy) return;
@@ -39,8 +65,9 @@ export function LessonNoteEditor({
     try {
       if (!text) {
         if (note) {
-          await repos.deleteNote(note.id);
+          const remoteError = await deleteNote(note.id);
           onChanged(undefined);
+          if (remoteError) pushToast(`Note deleted here, but the account copy could not be removed: ${remoteError}`, 'error');
         }
         return;
       }
@@ -69,10 +96,14 @@ export function LessonNoteEditor({
     if (!note || busy) return;
     setBusy(true);
     try {
-      await repos.deleteNote(note.id);
+      const remoteError = await deleteNote(note.id);
       setDraft('');
       onChanged(undefined);
-      pushToast('Note deleted.', 'success');
+      if (remoteError) {
+        pushToast(`Note deleted here, but the account copy could not be removed: ${remoteError}`, 'error');
+      } else {
+        pushToast('Note deleted.', 'success');
+      }
     } catch {
       pushToast('Couldn’t delete this note.', 'error');
     } finally {
@@ -137,7 +168,9 @@ export function LessonNoteEditor({
             Delete
           </Button>
         ) : null}
-        <span className="ml-auto text-[10px] text-muted">Stored on this device only</span>
+        <span className="ml-auto text-[10px] text-muted">
+          {signedIn ? 'Synced to your account' : 'Stored on this device only'}
+        </span>
       </div>
       <p className="mt-1.5 text-[10px] text-muted">Exports include this position, the played move and your note — never player names.</p>
     </div>

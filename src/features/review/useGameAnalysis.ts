@@ -47,10 +47,14 @@ export function useGameAnalysis(game: StoredGame | null, depth: AnalysisDepthSet
   const controllerRef = useRef<AbortController | null>(null);
   const partialRef = useRef<Analysis | null>(null);
   const gameRef = useRef<StoredGame | null>(game);
+  const statusRef = useRef<AnalysisStatus>('checking');
   const runTokenRef = useRef(0);
   useEffect(() => {
     gameRef.current = game;
   }, [game]);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
 
   // Load cached analysis when the game or rules version changes.
   useEffect(() => {
@@ -107,6 +111,36 @@ export function useGameAnalysis(game: StoredGame | null, depth: AnalysisDepthSet
     },
     [],
   );
+
+  // A finished analysis can arrive from account sync after this page loaded.
+  // Adopt it when it beats the current state; never disturb a running search
+  // (its own progress saves fire the same event).
+  useEffect(() => {
+    if (!game) return;
+    const onLibraryChanged = () => {
+      void (async () => {
+        if (statusRef.current === 'running' || statusRef.current === 'complete') return;
+        let stored: Analysis | null = null;
+        try {
+          stored = await repos.getAnalysis(game.id);
+        } catch {
+          return;
+        }
+        if (!stored || stored.version !== version) return;
+        if (stored.status === 'complete') {
+          setAnalysis(stored);
+          setStatus('complete');
+          setOutdated(false);
+        } else if (stored.status === 'partial') {
+          partialRef.current = stored;
+          setPartial(stored);
+          setStatus('paused');
+        }
+      })();
+    };
+    window.addEventListener('ep:library-changed', onLibraryChanged);
+    return () => window.removeEventListener('ep:library-changed', onLibraryChanged);
+  }, [game, version]);
 
   const start = useCallback(
     (resume = false) => {

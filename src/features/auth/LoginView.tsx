@@ -342,7 +342,8 @@ export function LoginView({
           </h1>
           {session.user.email ? <p className="mt-2 text-sm text-muted">{session.user.email}</p> : null}
           <p className="mt-3 max-w-md text-sm leading-relaxed text-muted text-pretty">
-            Your local games, analysis and Passbook still live only in this browser.
+            Your games, analyses and Passbook sync with your account, so they follow you to another device while
+            staying available in this browser.
           </p>
           <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
             <Link
@@ -362,6 +363,12 @@ export function LoginView({
               Sign out
             </Button>
           </div>
+          <Link
+            href="/account"
+            className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-accent underline-offset-2 hover:underline"
+          >
+            Open your saved games <ArrowRight className="size-4" aria-hidden />
+          </Link>
           <p className="mt-6 flex items-start gap-2.5 text-[11.5px] leading-relaxed text-muted/80">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
             Signing out ends this browser session. Your local library is untouched.
@@ -382,8 +389,8 @@ export function LoginView({
         </h1>
         <p className="mt-2.5 max-w-md text-sm leading-relaxed text-muted text-pretty">
           {mode === 'signin'
-            ? 'Welcome back. Sign in to keep your Play Together identity consistent wherever you play.'
-            : 'Pick a username for Play Together. Your local library and analysis stay in this browser either way.'}
+            ? 'Welcome back. Sign in to sync your saved games and reviews across devices.'
+            : 'Pick a username for Play Together. Your games sync to the account, and you can still play locally without one.'}
         </p>
 
         {sent ? (

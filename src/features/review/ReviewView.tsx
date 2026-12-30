@@ -229,9 +229,10 @@ export function ReviewView({ gameId }: { gameId: string }) {
 
   useEffect(() => {
     let active = true;
+    let hasLoaded = false;
     setGameState('loading');
     setGame(null);
-    (async () => {
+    const loadGame = async () => {
       try {
         let stored = await repos.getGame(gameId);
         if (!stored && gameId === SAMPLE_GAME_ID) {
@@ -240,17 +241,27 @@ export function ReviewView({ gameId }: { gameId: string }) {
         }
         if (!active) return;
         if (stored) {
+          hasLoaded = true;
           setGame(stored);
           setGameState('ready');
-        } else {
+        } else if (!hasLoaded) {
           setGameState('missing');
         }
       } catch {
-        if (active) setGameState('error');
+        if (active && !hasLoaded) setGameState('error');
       }
-    })();
+    };
+    void loadGame();
+    // A game opened from a link may arrive moments later from account sync.
+    // Only chase it while missing: progress saves during an analysis also fire
+    // this event, and re-setting an identical game would restart the engine.
+    const onLibraryChanged = () => {
+      if (!hasLoaded) void loadGame();
+    };
+    window.addEventListener('ep:library-changed', onLibraryChanged);
     return () => {
       active = false;
+      window.removeEventListener('ep:library-changed', onLibraryChanged);
     };
   }, [gameId]);
 

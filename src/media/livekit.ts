@@ -84,7 +84,21 @@ export class LiveKitMediaProvider implements MediaProvider {
     return list;
   }
 
+  private rememberLocalVideoTrack(): void {
+    const room = this.room;
+    const lk = this.module;
+    if (!room || !lk) return;
+    const identity = room.localParticipant.identity;
+    const publication = room.localParticipant.getTrackPublication(lk.Track.Source.Camera);
+    if (publication?.track && !publication.isMuted) {
+      this.videoTracks.set(identity, publication.track);
+    } else {
+      this.videoTracks.delete(identity);
+    }
+  }
+
   private syncParticipants(patch: Partial<MediaSnapshot> = {}): void {
+    this.rememberLocalVideoTrack();
     this.setSnapshot({ ...patch, participants: this.readParticipants() });
   }
 
@@ -167,6 +181,15 @@ export class LiveKitMediaProvider implements MediaProvider {
       });
       await room.connect(options.url, options.token);
       this.syncParticipants({ state: 'connected', error: null, quality: 'good' });
+      // Apply lobby device picks, then publish only devices the player explicitly chose.
+      if (options.audioInputId) {
+        await room.switchActiveDevice('audioinput', options.audioInputId).catch(() => undefined);
+      }
+      if (options.videoInputId && !this.audioOnly) {
+        await room.switchActiveDevice('videoinput', options.videoInputId).catch(() => undefined);
+      }
+      if (options.microphoneEnabled) await this.setMicrophoneEnabled(true);
+      if (options.cameraEnabled && !this.audioOnly) await this.setCameraEnabled(true);
       await this.refreshDevices();
     } catch (error) {
       await this.disconnect();
@@ -266,8 +289,11 @@ export class LiveKitMediaProvider implements MediaProvider {
   }
 
   attachVideo(identity: string, element: HTMLVideoElement | null): void {
-    const track = this.videoTracks.get(identity);
     if (!element) return;
+    let track = this.videoTracks.get(identity);
+    if (!track && this.room && this.module && identity === this.room.localParticipant.identity) {
+      track = this.room.localParticipant.getTrackPublication(this.module.Track.Source.Camera)?.track ?? undefined;
+    }
     if (!track) return;
     try {
       element.muted = identity === this.room?.localParticipant.identity;

@@ -39,6 +39,13 @@ export interface MediaConnectOptions {
   displayName: string;
   /** Audio-only mode disables video while keeping microphone and chess available. */
   audioOnly?: boolean;
+  /** Explicit pre-join lobby choice: publish the microphone after connecting. */
+  microphoneEnabled?: boolean;
+  /** Explicit pre-join lobby choice: publish the camera after connecting (unless audio-only). */
+  cameraEnabled?: boolean;
+  /** Device picked in the pre-join lobby, applied before tracks are published. */
+  audioInputId?: string | null;
+  videoInputId?: string | null;
 }
 
 /**

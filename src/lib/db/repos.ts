@@ -1,3 +1,4 @@
+import { mergeAccountLibraries, type AccountLibrarySnapshot } from '@/lib/account/library';
 import type {
   Analysis,
   ArchiveRecord,
@@ -9,6 +10,12 @@ import type {
   WeeklyGoalRecord,
 } from '@/lib/types';
 import type { EnPassantDatabase } from './db';
+
+/** Broadcast library changes so UIs refresh and optional account sync can run soon. */
+function notifyLibraryChanged(source: 'local' | 'remote' = 'local'): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('ep:library-changed', { detail: { source } }));
+}
 
 export interface SettingsSnapshot {
   /** Version 2 adds notes, replay attempts and weekly goals. */
@@ -41,9 +48,14 @@ export function createRepositories(database: EnPassantDatabase) {
     async putGames(games: StoredGame[]): Promise<void> {
       if (games.length === 0) return;
       await database.games.bulkPut(games);
+      notifyLibraryChanged();
     },
     async getGame(id: string): Promise<StoredGame | null> {
       return (await database.games.get(id)) ?? null;
+    },
+    async getAllGames(): Promise<StoredGame[]> {
+      const games = await database.games.toArray();
+      return games.sort((a, b) => b.endTime - a.endTime || a.id.localeCompare(b.id));
     },
     async getUserGames(userKey: string): Promise<StoredGame[]> {
       const games = await database.games.where('userKey').equals(userKey).toArray();
@@ -61,6 +73,7 @@ export function createRepositories(database: EnPassantDatabase) {
           await database.replayAttempts.where('sourceGameId').equals(id).delete();
         },
       );
+      notifyLibraryChanged();
     },
 
     // ── Analyses ────────────────────────────────────────────────────────────
@@ -69,6 +82,7 @@ export function createRepositories(database: EnPassantDatabase) {
     },
     async saveAnalysis(analysis: Analysis): Promise<void> {
       await database.analyses.put(analysis);
+      notifyLibraryChanged();
     },
     async getAnalysesForGames(gameIds: string[]): Promise<Map<string, Analysis>> {
       const map = new Map<string, Analysis>();
@@ -94,6 +108,7 @@ export function createRepositories(database: EnPassantDatabase) {
     },
     async putProfile(profile: ProfileRecord): Promise<void> {
       await database.profiles.put(profile);
+      notifyLibraryChanged();
     },
 
     // ── Puzzles (Passbook) ──────────────────────────────────────────────────
@@ -108,10 +123,12 @@ export function createRepositories(database: EnPassantDatabase) {
     },
     async savePuzzle(puzzle: Puzzle): Promise<void> {
       await database.puzzles.put(puzzle);
+      notifyLibraryChanged();
     },
     async savePuzzles(puzzles: Puzzle[]): Promise<void> {
       if (puzzles.length === 0) return;
       await database.puzzles.bulkPut(puzzles);
+      notifyLibraryChanged();
     },
     async puzzlesForGame(gameId: string): Promise<Puzzle[]> {
       return database.puzzles.where('gameId').equals(gameId).toArray();
@@ -126,9 +143,11 @@ export function createRepositories(database: EnPassantDatabase) {
     },
     async saveNote(note: LessonNote): Promise<void> {
       await database.notes.put(note);
+      notifyLibraryChanged();
     },
     async deleteNote(id: string): Promise<void> {
       await database.notes.delete(id);
+      notifyLibraryChanged();
     },
 
     // ── Replay It Out attempts (V2) ─────────────────────────────────────────
@@ -137,6 +156,7 @@ export function createRepositories(database: EnPassantDatabase) {
     },
     async saveReplayAttempt(attempt: ReplayAttempt): Promise<void> {
       await database.replayAttempts.put(attempt);
+      notifyLibraryChanged();
     },
     async getReplayAttemptsForGame(gameId: string): Promise<ReplayAttempt[]> {
       const attempts = await database.replayAttempts.where('sourceGameId').equals(gameId).toArray();
@@ -159,6 +179,7 @@ export function createRepositories(database: EnPassantDatabase) {
     },
     async saveWeeklyGoal(goal: WeeklyGoalRecord): Promise<void> {
       await database.weeklyGoals.put(goal);
+      notifyLibraryChanged();
     },
 
     // ── Export / delete everything ──────────────────────────────────────────
@@ -185,6 +206,65 @@ export function createRepositories(database: EnPassantDatabase) {
         replayAttempts,
         weeklyGoals,
       };
+    },
+    async exportLibrary(): Promise<AccountLibrarySnapshot> {
+      const [games, analyses, puzzles, profiles, notes, replayAttempts, weeklyGoals] = await Promise.all([
+        database.games.toArray(),
+        database.analyses.toArray(),
+        database.puzzles.toArray(),
+        database.profiles.toArray(),
+        database.notes.toArray(),
+        database.replayAttempts.toArray(),
+        database.weeklyGoals.toArray(),
+      ]);
+      return {
+        schemaVersion: 1,
+        games,
+        analyses,
+        puzzles,
+        profiles,
+        notes,
+        replayAttempts,
+        weeklyGoals,
+      };
+    },
+    async importLibrary(snapshot: AccountLibrarySnapshot, options: { notify?: boolean } = {}): Promise<void> {
+      await database.transaction(
+        'rw',
+        [
+          database.games,
+          database.analyses,
+          database.puzzles,
+          database.profiles,
+          database.notes,
+          database.replayAttempts,
+          database.weeklyGoals,
+        ],
+        async () => {
+          // Union with what is already local using the same deterministic rules as
+          // account sync, so a background pull can never overwrite a newer local
+          // analysis or note that was saved while the request was in flight.
+          const existing: AccountLibrarySnapshot = {
+            schemaVersion: 1,
+            games: await database.games.toArray(),
+            analyses: await database.analyses.toArray(),
+            puzzles: await database.puzzles.toArray(),
+            profiles: await database.profiles.toArray(),
+            notes: await database.notes.toArray(),
+            replayAttempts: await database.replayAttempts.toArray(),
+            weeklyGoals: await database.weeklyGoals.toArray(),
+          };
+          const merged = mergeAccountLibraries(existing, snapshot);
+          if (merged.games.length > 0) await database.games.bulkPut(merged.games);
+          if (merged.analyses.length > 0) await database.analyses.bulkPut(merged.analyses);
+          if (merged.puzzles.length > 0) await database.puzzles.bulkPut(merged.puzzles);
+          if (merged.profiles.length > 0) await database.profiles.bulkPut(merged.profiles);
+          if (merged.notes.length > 0) await database.notes.bulkPut(merged.notes);
+          if (merged.replayAttempts.length > 0) await database.replayAttempts.bulkPut(merged.replayAttempts);
+          if (merged.weeklyGoals.length > 0) await database.weeklyGoals.bulkPut(merged.weeklyGoals);
+        },
+      );
+      if (options.notify !== false) notifyLibraryChanged('remote');
     },
     async deleteAll(): Promise<void> {
       await database.transaction(
@@ -214,6 +294,7 @@ export function createRepositories(database: EnPassantDatabase) {
           ]);
         },
       );
+      notifyLibraryChanged();
     },
     async deleteUserData(userKey: string): Promise<void> {
       const games = await database.games.where('userKey').equals(userKey).toArray();
@@ -238,6 +319,7 @@ export function createRepositories(database: EnPassantDatabase) {
           await database.weeklyGoals.where('userKey').equals(userKey).delete();
         },
       );
+      notifyLibraryChanged();
     },
   };
 }

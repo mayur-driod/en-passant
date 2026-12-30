@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { signOut, useSession } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ClipboardPaste, Dumbbell, Gamepad2, HelpCircle, LineChart, LogIn, LogOut, Settings, Users } from 'lucide-react';
+import { ClipboardPaste, CloudCheck, Dumbbell, Gamepad2, HelpCircle, LineChart, LogIn, LogOut, Settings, Users } from 'lucide-react';
 import { Wordmark } from '@/components/brand';
 import { cn } from '@/components/ui/cn';
 import { useSettingsStore } from '@/store/settings';
@@ -128,17 +128,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-1">
             {sessionStatus === 'authenticated' ? (
               <>
-                <span
-                  className="hidden max-w-32 truncate rounded-lg px-2 py-1 text-xs font-medium text-muted sm:inline"
+                <Link
+                  href="/account"
+                  className="inline-flex h-9 min-w-0 items-center gap-2 rounded-xl border border-border bg-surface-2/60 px-1.5 text-xs font-medium text-text transition-colors hover:border-border-strong hover:bg-surface-2"
                   data-testid="nav-user"
-                  title={signedInName}
+                  title={`${signedInName} — open your saved games`}
+                  aria-label={`${signedInName} — open your saved games`}
                 >
-                  {signedInName}
-                </span>
+                  <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg bg-accent-soft font-display text-[11px] font-semibold text-accent">
+                    {signedInName.slice(0, 1).toUpperCase() || '?'}
+                  </span>
+                  <span className="hidden max-w-28 truncate pr-1.5 sm:inline lg:max-w-52">{signedInName}</span>
+                  <CloudCheck className="mr-1 hidden size-3.5 shrink-0 text-good sm:inline" aria-hidden />
+                </Link>
                 <button
                   type="button"
                   onClick={() => void signOut({ redirectTo: '/' })}
                   aria-label="Sign out"
+                  title="Sign out"
                   data-testid="nav-signout"
                   className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text"
                 >
@@ -150,10 +157,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href="/login"
                 aria-label="Sign in"
                 data-testid="nav-signin"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-accent/30 bg-accent px-3 text-[13px] font-semibold text-accent-ink shadow-[0_8px_20px_-10px_color-mix(in_srgb,var(--accent)_75%,transparent)] transition-all hover:brightness-105 active:translate-y-px"
               >
-                <LogIn className="size-[17px]" aria-hidden />
-                <span className="hidden sm:inline">Sign in</span>
+                <LogIn className="size-4" aria-hidden />
+                <span>Sign in</span>
               </Link>
             ) : null}
             <button
@@ -183,7 +190,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-border/70 pb-20 md:pb-0">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>
-            Free &amp; open source under GPL-3.0-or-later. Games stay in your browser.{' '}
+            Free &amp; open source under GPL-3.0-or-later. Games stay in your browser unless you sign in to sync them.{' '}
             <Link href="/about" className="underline decoration-border-strong underline-offset-2 hover:text-text">
               Licence &amp; credits
             </Link>

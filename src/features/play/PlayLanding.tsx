@@ -260,11 +260,12 @@ export function PlayLanding() {
             </Button>
           </form>
           <div className="mt-5 rounded-xl border border-border bg-surface-2/50 p-3 text-xs leading-relaxed text-muted">
-            <p className="font-medium text-text">Your local library stays local</p>
+            <p className="font-medium text-text">Your games are yours</p>
             <p className="mt-1">
-              Imported Chess.com games and your Passbook are unchanged. Only Play Together rooms and their finished
-              games are stored on the server, for up to {MULTIPLAYER_CONFIG.roomExpiryHours} hours. Finished games can be
-              imported into your browser for full V1/V2 review.
+              Without an account, imported games and your Passbook stay in this browser. Play Together rooms and their
+              finished games are stored on the server for up to {MULTIPLAYER_CONFIG.roomExpiryHours} hours. Finished games
+              can be imported into your library for full review, and signed-in players sync their library to their
+              account.
             </p>
             <p className="mt-2">
               <Copy className="mr-1 inline size-3" aria-hidden />

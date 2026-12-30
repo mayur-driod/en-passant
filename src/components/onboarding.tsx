@@ -37,8 +37,8 @@ export function HelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           <div className="rounded-xl border border-border bg-surface-2/50 p-3 text-xs leading-relaxed text-muted">
             <p className="font-medium text-text">How your data works</p>
             <p className="mt-1">
-              Games, analyses, puzzles, notes and settings stay in this browser. Nothing is uploaded. Export or delete
-              everything from Settings.
+              Games, analyses, puzzles, notes and settings stay in this browser by default. If you sign in, your game
+              library syncs with your account. Export or delete everything from Settings.
             </p>
           </div>
         </div>
@@ -74,7 +74,7 @@ export function FirstRunOnboarding() {
     {
       icon: ClipboardPaste,
       title: '1 · Import a game',
-      body: 'Enter a Chess.com username, paste a PGN, or start with the built-in sample game. Everything is stored locally.',
+      body: 'Enter a Chess.com username, paste a PGN, or start with the built-in sample game. Everything is stored in this browser, or synced if you sign in.',
     },
     {
       icon: HelpCircle,

@@ -30,6 +30,12 @@ export default defineConfig({
       AUTH_GOOGLE_SECRET: 'e2e-google-client-secret',
       AUTH_GITHUB_ID: 'e2e-github-client-id',
       AUTH_GITHUB_SECRET: 'e2e-github-client-secret',
+      // Keep E2E hermetic: never talk to a real LiveKit server, even when the
+      // developer's .env.local has real keys (Next.js does not override
+      // variables that already exist in process.env).
+      LIVEKIT_URL: '',
+      LIVEKIT_API_KEY: '',
+      LIVEKIT_API_SECRET: '',
     },
   },
 });

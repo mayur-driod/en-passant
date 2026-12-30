@@ -1,6 +1,6 @@
 # Accounts, API keys and media setup
 
-En Passant works without any account or server configuration: games, analysis, Passbook and settings stay in the browser. Signing in is **optional**. It adds one consistent identity for Play Together display names and future sync features, and supports four methods:
+En Passant works without any account or server configuration: games, analysis, Passbook and settings stay in the browser. Signing in is **optional**. It adds one consistent identity for Play Together display names and an optional synced copy of your game library (games, analyses, Passbook puzzles, notes, replay attempts and weekly goals), and supports four methods:
 
 1. Email or username + password (works with zero third-party keys)
 2. Google OAuth
@@ -237,7 +237,16 @@ For durable production accounts and rooms, move the auth adapter and room store 
 
 ---
 
-## 8. How it is implemented
+## 8. Account library sync (optional)
+
+Signed-in players get a synced copy of their library next to the local IndexedDB one:
+
+- The client keeps a validated snapshot of games, analyses, Passbook puzzles, lesson notes, Replay It Out attempts, weekly goals and Chess.com profiles (`src/lib/account/library.ts`, Zod-validated in both directions).
+- Sync runs shortly after sign-in and whenever local library data changes (debounced; signed-out browsers never call the API). It merges by union: games are immutable and keep the newest end time, analyses prefer complete results, and mutable rows use their `updatedAt` clock — so a stale device can never clobber a newer analysis.
+- Endpoints: `GET/POST/DELETE /api/account/library` (session required). `DELETE` without a query removes the whole cloud copy; `?gameId=`, `?noteId=` and `?userKey=` remove single rows so a deletion is not resurrected by the next sync.
+- Server storage is per-user JSON at `.data/libraries.json` (override with `EP_DATA_DIR` or `EP_LIBRARY_DATA_FILE`) using the same atomic-rename pattern as the other stores. Settings and device preferences stay local and never sync.
+
+## 9. How it is implemented
 
 - `src/server/auth/store.ts` — JSON user/account/verification-token store implementing the Auth.js adapter, scrypt password hashing (random salt, constant-time compare), Zod validation, hashed magic-link tokens, atomic file writes.
 - `src/server/auth/mail.ts` — Nodemailer transport (string URL or host/port env), HTML/text magic-link email, dev mailbox capture.
