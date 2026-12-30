@@ -44,15 +44,18 @@ import { buildPuzzlesForGame } from '@/lib/analysis/passbook';
 import { winPercent } from '@/lib/analysis/winPercent';
 import { computeXray } from '@/lib/analysis/xray';
 import { buildCoachScript, lineToSan, MOMENT_META, type CoachArrow, type CoachScript } from '@/lib/coach/script';
+import { buildLearningRecap, type CoachAttemptRecord } from '@/lib/learning/recap';
+import { findReplayCandidates } from '@/lib/replay/replay';
 import { repos } from '@/lib/db';
 import { getEngine } from '@/lib/engine/worker/EngineClient';
 import { buildSampleGame, SAMPLE_GAME_ID } from '@/lib/sample';
-import type { Color, MoveReview, PositionEval, StoredGame } from '@/lib/types';
+import type { Color, LessonNote, MoveReview, PositionEval, StoredGame } from '@/lib/types';
 import { useSettingsStore } from '@/store/settings';
 import { playSound } from '@/store/sound';
 import { useUserStore } from '@/store/user';
 import { EvalBar, EvalBarHorizontal } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
+import { LessonNoteEditor } from './LessonNoteEditor';
 import { MoveList } from './MoveList';
 import { BADGE_META, describeScore, formatScore } from './format';
 import { useGameAnalysis } from './useGameAnalysis';
@@ -251,6 +254,26 @@ export function ReviewView({ gameId }: { gameId: string }) {
     };
   }, [gameId]);
 
+  // Load private lesson notes for this game once it is known.
+  useEffect(() => {
+    let active = true;
+    if (!game) {
+      setNotes([]);
+      return;
+    }
+    (async () => {
+      try {
+        const list = await repos.getNotesForGame(gameId, game.userKey);
+        if (active) setNotes(list);
+      } catch {
+        if (active) setNotes([]);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [gameId, game]);
+
   const analysisState = useGameAnalysis(game, settings.depth);
   const { analysis, status, partial, progress } = analysisState;
 
@@ -281,6 +304,8 @@ export function ReviewView({ gameId }: { gameId: string }) {
   const [inputError, setInputError] = useState<string | null>(null);
   const [correctInfo, setCorrectInfo] = useState<CorrectInfo | null>(null);
   const [wrongBoard, setWrongBoard] = useState<{ fen: string; lastMove: { from: string; to: string } } | null>(null);
+  const [attempts, setAttempts] = useState<CoachAttemptRecord[]>([]);
+  const [notes, setNotes] = useState<LessonNote[]>([]);
 
   // ── Shared board / explore state ───────────────────────────────────────────
   const [explorePly, setExplorePly] = useState(0);
@@ -314,6 +339,14 @@ export function ReviewView({ gameId }: { gameId: string }) {
     return buildCoachScript({ move: momentMove, positions: analysis.positions, tone: settings.tone });
   }, [analysis, momentMove, settings.tone]);
   const momentMeta = MOMENT_META[momentScript?.kind ?? 'leftBehind'];
+  const recap = useMemo(
+    () => (analysis && game ? buildLearningRecap({ game, analysis, attempts }) : null),
+    [analysis, game, attempts],
+  );
+  const replayCandidate = useMemo(
+    () => (analysis && game ? findReplayCandidates(game, analysis)[0] ?? null : null),
+    [analysis, game],
+  );
   const explainSteps = momentScript?.steps ?? [];
   const safeStepIdx = Math.min(stepIdx, Math.max(0, explainSteps.length - 1));
   const explainStep = explainSteps[safeStepIdx] ?? null;
@@ -469,6 +502,14 @@ export function ReviewView({ gameId }: { gameId: string }) {
   }, [viewMode, explorePlaying, alt, analysis, explorePly, reduced]);
 
   // ── Helper functions ───────────────────────────────────────────────────────
+  function recordAttempt(outcome: CoachAttemptRecord['outcome'], ply: number | null = momentPly, hints = hintsLevel) {
+    if (!ply) return;
+    setAttempts((previous) => {
+      const filtered = previous.filter((attempt) => attempt.ply !== ply);
+      return [...filtered, { ply, outcome, hintsUsed: hints }].sort((a, b) => a.ply - b.ply);
+    });
+  }
+
   function clearWrongTimers() {
     for (const timer of wrongTimersRef.current) window.clearTimeout(timer);
     wrongTimersRef.current = [];
@@ -570,6 +611,7 @@ export function ReviewView({ gameId }: { gameId: string }) {
       setWrongBoard(null);
       setInputError(null);
       setBubble(null);
+      recordAttempt('revealed');
       setPhase('revealed');
     }
   }
@@ -624,6 +666,7 @@ export function ReviewView({ gameId }: { gameId: string }) {
       if (result.correct) {
         const isBest = sameUci(beforeLines[0]?.pv[0], uci);
         setCorrectInfo({ san, uci, guessed: true, withinTolerance: !isBest, fenAfter: result.fenAfter, from, to });
+        recordAttempt('correct');
         setPhase('correct');
         setTypedMove('');
         playSound('correct');
@@ -662,6 +705,7 @@ export function ReviewView({ gameId }: { gameId: string }) {
             if (guessTokenRef.current !== token) return;
             setWrongBoard(null);
             if (reveal) {
+              recordAttempt('revealed');
               setPhase('revealed');
               setBubble(null);
             } else {
@@ -1240,6 +1284,9 @@ export function ReviewView({ gameId }: { gameId: string }) {
   const xrayPieces = xrayOn && !answersHidden ? computeXray(boardView.fen, userColor) : undefined;
   const currentTurn: Color = boardView.fen.split(' ')[1] === 'b' ? 'b' : 'w';
   const explorePos = positions[alt && alt.status !== 'loading' && alt.status !== 'error' ? alt.ply : explorePly] ?? positions[0];
+  const notePly = Math.max(1, Math.min(Math.max(1, moves.length), alt && alt.status === 'ready' ? alt.ply : explorePly));
+  const currentNote = notes.find((item) => item.ply === notePly);
+  const cardTheme: 'dark' | 'light' = settings.theme === 'light' ? 'light' : 'dark';
 
   // Clock events keyed by ply for coach hints.
   const clockEventForPly = new Map<number, ClockEvent>();
@@ -1800,9 +1847,31 @@ export function ReviewView({ gameId }: { gameId: string }) {
                     </p>
                   )}
 
+                  {recap ? (
+                    <div className="rounded-xl border border-border bg-surface-2/50 p-3.5 text-sm" data-testid="learning-recap">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold">Learning recap</h3>
+                        <span className="font-mono text-[11px] text-muted">
+                          {recap.attempted} attempted · {recap.correct} correct · {recap.revealed} revealed · {recap.hintsUsed} hints
+                        </span>
+                      </div>
+                      <p className="mt-2 flex gap-2"><span className="mt-0.5 shrink-0 font-semibold text-good">Strength</span><span className="text-text">{recap.strength}</span></p>
+                      <p className="mt-1.5 flex gap-2"><span className="mt-0.5 shrink-0 font-semibold text-warning">Pattern</span><span className="text-text">{recap.pattern}</span></p>
+                      <p className="mt-1.5 flex gap-2"><span className="mt-0.5 shrink-0 font-semibold text-accent">Next</span><span className="text-text">{recap.nextAction.description}</span></p>
+                    </div>
+                  ) : null}
+
                   <div className="flex flex-wrap gap-2">
+                    {replayCandidate ? (
+                      <Link href={`/replay/${encodeURIComponent(game.id)}?ply=${replayCandidate.ply}`}>
+                        <Button variant="primary">
+                          <Target className="size-4" aria-hidden />
+                          Replay It Out
+                        </Button>
+                      </Link>
+                    ) : null}
                     <Link href="/train">
-                      <Button variant="primary">
+                      <Button variant={replayCandidate ? 'secondary' : 'primary'}>
                         <Sparkles className="size-4" aria-hidden />
                         Train Passbook{passbookCount > 0 ? ` (${passbookCount})` : ''}
                       </Button>
@@ -2086,6 +2155,24 @@ export function ReviewView({ gameId }: { gameId: string }) {
                       <p className="mt-1 text-[11px] text-muted">{describeScore(currentScore)} · score from White&apos;s side.</p>
                     </div>
 
+                    {moves.length > 0 ? (
+                      <LessonNoteEditor
+                        key={`${notePly}:${currentNote?.id ?? 'new'}`}
+                        game={game}
+                        analysis={analysis}
+                        ply={notePly}
+                        orientation={orientation}
+                        theme={cardTheme}
+                        note={currentNote}
+                        onChanged={(next) => {
+                          setNotes((list) => {
+                            const rest = list.filter((item) => item.ply !== notePly);
+                            return next ? [...rest, next].sort((a, b) => a.ply - b.ply) : rest;
+                          });
+                        }}
+                      />
+                    ) : null}
+
                     {/* Key moment jumps */}
                     {hasMoments ? (
                       <div className="flex flex-wrap gap-2">
@@ -2239,13 +2326,14 @@ export function ReviewView({ gameId }: { gameId: string }) {
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Evaluation graph</h2>
               <p className="text-[11px] text-muted">
-                White&apos;s winning chances · click the graph to jump to that position · <Kbd>F</Kbd> flips the board
+                {userColor === 'w' ? 'White' : 'Black'}&apos;s winning chances · click the graph to jump to that position · <Kbd>F</Kbd> flips the board
               </p>
             </div>
             <EvalGraph
               positions={positions}
               moves={moves}
               keyMoments={keyMoments}
+              perspective={userColor}
               currentPly={graphPly}
               onSelectPly={(ply) => {
                 if (viewMode !== 'explore') {

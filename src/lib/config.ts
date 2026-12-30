@@ -5,7 +5,7 @@
 
 export const APP_CONFIG = {
   name: 'En Passant',
-  version: '0.1.0',
+  version: '0.2.0',
   tagline: 'Catch what you passed by.',
   description:
     'A free, open-source chess coach that turns your games into plain-English lessons.',
@@ -138,6 +138,95 @@ export const UI_CONFIG = {
   libraryPageSize: CHESSCOM.pageSize,
   toastDurationMs: 3_500,
 } as const;
+
+/** V2 sound policy: every cue is synthesized locally, so there are no audio asset licences to audit. */
+export const SOUND_CONFIG = {
+  version: 1,
+  defaults: {
+    preset: 'balanced' as const,
+    volume: 0.7,
+    gameVolume: 0.8,
+    uiVolume: 0.55,
+    reducedSensory: false,
+  },
+  presets: {
+    balanced: { volume: 0.7, gameVolume: 0.8, uiVolume: 0.55 },
+    quiet: { volume: 0.35, gameVolume: 0.5, uiVolume: 0.25 },
+    off: { volume: 0, gameVolume: 0, uiVolume: 0 },
+  },
+  blocksPerLowPriorityWindow: 2,
+} as const;
+
+/** V2 Replay It Out. V1's 40-move limit and mate/promotion success condition are unchanged. */
+export const REPLAY_CONFIG = {
+  maxPlayerMoves: 40,
+  /** A position is offered as a winning conversion when the user's best line is at least this win%. */
+  winningWinPercent: 60,
+  /** Promotion counts as decisive when the resulting position is at least this win%. */
+  decisiveWinPercent: 80,
+  /** A deliberately modest Stockfish opponent; always labelled as the engine, never a human. */
+  opponentNodes: 60_000,
+  opponentMultipv: 1,
+  hintNodes: 80_000,
+  analysisVersion: 1,
+} as const;
+
+/** V2 One Thing This Week. */
+export const WEEKLY_GOAL_CONFIG = {
+  targetGames: HABIT_CONFIG.weeklyTargetGames,
+  minRelevantMoves: 3,
+  maxQualifyingGames: HABIT_CONFIG.maxGames,
+  version: 1,
+} as const;
+
+/** V2 adaptive Passbook ordering does not change the V1 interval schedule. */
+export const PRACTICE_CONFIG = {
+  overdueBoostMs: 24 * 60 * 60 * 1000,
+  recentFailureDays: 7,
+  goalMotifBoost: 30,
+  failureBoost: 20,
+  overdueBoost: 10,
+} as const;
+
+/** V2 learning recap needs at least this many reviewed moments to call a pattern recurring. */
+export const RECAP_CONFIG = {
+  minMovesForStrength: 1,
+  maxHintsPerMoment: 3,
+  version: 1,
+} as const;
+
+/** V3 multiplayer defaults chosen from the V3 decision register. */
+export const MULTIPLAYER_CONFIG = {
+  protocolVersion: 1,
+  roomExpiryHours: 24,
+  credentialTtlMinutes: 720,
+  mediaTokenTtlSeconds: 600,
+  presenceLeaseMs: 12_000,
+  pollIntervalMs: 750,
+  drawOfferTtlMs: 60_000,
+  maxDisplayNameLength: 24,
+  minDisplayNameLength: 2,
+  maxReportDetailsLength: 500,
+  maxAnnotationTextLength: 120,
+  annotationTtlMs: 5 * 60_000,
+  inviteCodeBytes: 18,
+  timeControls: {
+    untimed: { label: 'Untimed', baseMs: 0, incrementMs: 0, untimed: true },
+    '5+0': { label: '5+0', baseMs: 5 * 60_000, incrementMs: 0, untimed: false },
+    '10+0': { label: '10+0', baseMs: 10 * 60_000, incrementMs: 0, untimed: false },
+    '10+5': { label: '10+5', baseMs: 10 * 60_000, incrementMs: 5_000, untimed: false },
+  },
+  rateLimits: {
+    createRoom: { limit: 12, windowMs: 60_000 },
+    joinRoom: { limit: 30, windowMs: 60_000 },
+    mediaToken: { limit: 30, windowMs: 60_000 },
+    move: { limit: 180, windowMs: 60_000 },
+    report: { limit: 10, windowMs: 60_000 },
+  },
+} as const;
+
+export type TimeControlPreset = keyof typeof MULTIPLAYER_CONFIG.timeControls;
+export type ColourAssignment = 'white' | 'black' | 'random';
 
 export const MOTIF_LABELS: Record<string, string> = {
   mate: 'Missed mate',

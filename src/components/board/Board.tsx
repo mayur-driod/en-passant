@@ -24,6 +24,10 @@ export interface BoardProps {
   /** When set, only pieces of this colour can be moved (default: side to move). */
   movableColor?: Color;
   onMove?: (move: { from: string; to: string; promotion?: string }) => void;
+  /** Called for any square click when interactive is false, or in addition to moves. */
+  onSquareClick?: (square: string) => void;
+  /** Squares to highlight for shared annotations. */
+  annotationSquares?: string[];
   xray?: XrayPiece[];
   showCoordinates?: boolean;
   hintSquares?: { piece?: string; target?: string };
@@ -50,6 +54,8 @@ export function Board({
   interactive = false,
   movableColor,
   onMove,
+  onSquareClick,
+  annotationSquares,
   xray,
   showCoordinates = true,
   hintSquares,
@@ -138,8 +144,15 @@ export function Board({
         animation: reduced ? undefined : 'pulseSoft 1.2s ease-in-out infinite',
       };
     }
+    for (const square of annotationSquares ?? []) {
+      styles[square] = {
+        ...styles[square],
+        boxShadow: 'inset 0 0 0 4px #5AA9F5',
+        backgroundColor: tint('#5AA9F5', '24%'),
+      };
+    }
     return styles;
-  }, [lastMove, checkSquare, selected, interactive, legalTargets, hintSquares, pulseSquare, reduced]);
+  }, [lastMove, checkSquare, selected, interactive, legalTargets, hintSquares, pulseSquare, reduced, annotationSquares]);
 
   function tryMove(from: string, to: string): boolean {
     if (!position) return false;
@@ -159,7 +172,11 @@ export function Board({
   }
 
   function handleSquareClick(square: string) {
-    if (!interactive || !position) return;
+    if (!interactive) {
+      onSquareClick?.(square);
+      return;
+    }
+    if (!position) return;
     const piece = position.get(square as Square);
     if (selected) {
       if (square === selected) {

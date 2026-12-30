@@ -1,0 +1,12 @@
+import { getMultiplayerService } from '@/server/multiplayer/instance';
+import { bearerToken, errorResponse, ok, readJson } from '@/server/multiplayer/http';
+
+export async function POST(request: Request, context: { params: Promise<{ roomId: string }> }) {
+  try {
+    const { roomId } = await context.params;
+    const body = await readJson(request);
+    return ok(getMultiplayerService().resign(roomId, bearerToken(request), body as { confirm?: boolean }));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}

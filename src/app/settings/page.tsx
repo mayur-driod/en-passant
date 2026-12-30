@@ -27,10 +27,11 @@ import { Badge, Button, Card, Skeleton } from '@/components/ui/primitives';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { cn } from '@/components/ui/cn';
-import { analysisVersionFor, type AnalysisDepthSetting } from '@/lib/config';
+import { analysisVersionFor, SOUND_CONFIG, type AnalysisDepthSetting } from '@/lib/config';
 import { repos } from '@/lib/db';
 import type { AppSettings, ThemeSetting, Tone } from '@/lib/types';
-import { useSettingsStore } from '@/store/settings';
+import { presetPatch, useSettingsStore } from '@/store/settings';
+import { soundManager, useSoundStore } from '@/store/sound';
 import { pushToast } from '@/store/toast';
 import { useUserStore } from '@/store/user';
 
@@ -64,6 +65,7 @@ export default function SettingsPage() {
   const settings = useSettingsStore((state) => state.settings);
   const hydrated = useSettingsStore((state) => state.hydrated);
   const update = useSettingsStore((state) => state.update);
+  const autoplayBlocked = useSoundStore((state) => state.autoplayBlocked);
   const resetSettings = useSettingsStore((state) => state.reset);
   const activeUsername = useUserStore((state) => state.username);
   const activeKey = useUserStore((state) => state.userKey);
@@ -230,16 +232,136 @@ export default function SettingsPage() {
                 <Switch checked={settings.showCoordinates} onCheckedChange={(value) => void patch({ showCoordinates: value })} ariaLabel="Show board coordinates" />
               </div>
 
-              <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
-                <div>
-                  <p className="flex items-center gap-1.5 text-sm font-medium">
-                    {settings.sound ? <Volume2 className="size-4 text-muted" aria-hidden /> : <VolumeX className="size-4 text-muted" aria-hidden />}
-                    Sound
-                  </p>
-                  <p className="text-xs text-muted">Short synthesized cues for correct and missed moves. No sound files are downloaded.</p>
-                </div>
-                <Switch checked={settings.sound} onCheckedChange={(value) => void patch({ sound: value })} ariaLabel="Sound effects" />
+            </div>
+          </Card>
+
+          {/* Sound */}
+          <Card className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  {settings.sound ? <Volume2 className="size-5 text-accent" aria-hidden /> : <VolumeX className="size-5 text-muted" aria-hidden />}
+                  Sound
+                </h2>
+                <p className="mt-1 max-w-xl text-sm text-muted text-pretty">
+                  Short locally synthesized cues. No audio files are downloaded, so there are no third-party sound
+                  licences. Sound never carries meaning on its own.
+                </p>
               </div>
+              <Switch checked={settings.sound} onCheckedChange={(value) => void patch({ sound: value })} ariaLabel="Master sound" />
+            </div>
+            {autoplayBlocked ? (
+              <p className="mt-3 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning">
+                Your browser blocked audio until you interact with the page. Click “Preview” or press a key to enable it.
+              </p>
+            ) : null}
+            <div className="mt-4 space-y-4">
+              <div>
+                <p className="text-sm font-medium">Preset</p>
+                <div role="group" aria-label="Sound preset" className="mt-2 grid grid-cols-3 gap-2">
+                  {(['balanced', 'quiet', 'off'] as const).map((preset) => {
+                    const active = settings.soundPreset === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => void patch(presetPatch(preset))}
+                        className={cn(
+                          'rounded-xl border px-3 py-2 text-xs font-medium capitalize transition-colors duration-150',
+                          active
+                            ? 'border-accent/60 bg-accent-soft text-text ring-1 ring-accent/30'
+                            : 'border-border bg-surface-2 text-muted hover:border-border-strong hover:text-text',
+                        )}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block text-xs text-muted">
+                  <span className="mb-1 flex justify-between">
+                    <span>Master volume</span>
+                    <span className="font-mono">{Math.round(settings.soundVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.soundVolume}
+                    aria-label="Master sound volume"
+                    onChange={(event) => void patch({ soundVolume: Number(event.target.value) })}
+                    className="w-full accent-[var(--accent)]"
+                  />
+                </label>
+                <label className="block text-xs text-muted">
+                  <span className="mb-1 flex justify-between">
+                    <span>Board and game</span>
+                    <span className="font-mono">{Math.round(settings.gameVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.gameVolume}
+                    aria-label="Game sound volume"
+                    onChange={(event) => void patch({ gameVolume: Number(event.target.value) })}
+                    className="w-full accent-[var(--accent)]"
+                  />
+                </label>
+                <label className="block text-xs text-muted">
+                  <span className="mb-1 flex justify-between">
+                    <span>Coaching and UI</span>
+                    <span className="font-mono">{Math.round(settings.uiVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.uiVolume}
+                    aria-label="UI and coaching sound volume"
+                    onChange={(event) => void patch({ uiVolume: Number(event.target.value) })}
+                    className="w-full accent-[var(--accent)]"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => void soundManager.preview('piece.move')}>
+                  Preview move
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void soundManager.preview('coach.correct')}>
+                  Preview correct
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void soundManager.preview('game.checkmate')}>
+                  Preview checkmate
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => void patch(presetPatch('balanced'))}>
+                  Reset sound defaults
+                </Button>
+              </div>
+              <div className="flex items-start justify-between gap-4 border-t border-border pt-4">
+                <div>
+                  <p className="text-sm font-medium">Reduced sensory mode</p>
+                  <p className="text-xs text-muted">
+                    Softens sound, drops non-essential cues and suppresses decorative motion. Essential results stay
+                    visible as text and icons.
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.reducedSensory}
+                  onCheckedChange={(value) => void patch({ reducedSensory: value })}
+                  ariaLabel="Reduced sensory mode"
+                />
+              </div>
+              <p className="text-[11px] text-muted">
+                Sound taxonomy v{SOUND_CONFIG.version} · {SOUND_CONFIG.blocksPerLowPriorityWindow} UI ticks per 250 ms window ·
+                Quiet Pip tone keeps coaching narration silent independently of board sounds.
+              </p>
             </div>
           </Card>
 
@@ -349,7 +471,7 @@ export default function SettingsPage() {
                   Your data
                 </h2>
                 <p className="mt-1 max-w-xl text-sm text-muted text-pretty">
-                  Games, analyses, Passbook puzzles and settings live in IndexedDB in this browser. Export gives you a
+                  Games, analyses, Passbook puzzles, lesson notes, replay attempts, weekly goals and settings live in IndexedDB in this browser. Export gives you a
                   single JSON file you can keep or inspect.
                 </p>
               </div>
@@ -400,7 +522,7 @@ export default function SettingsPage() {
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-text">Delete everything</p>
                   <p className="text-xs text-muted">
-                    Removes all games, analyses, puzzles, profiles and settings from this browser. This can&apos;t be undone.
+                    Removes all games, analyses, puzzles, notes, replay attempts, weekly goals, profiles and settings from this browser. This can&apos;t be undone.
                   </p>
                 </div>
                 <Button variant="danger" size="sm" onClick={() => setConfirmDeleteAll(true)} disabled={busy !== null}>
@@ -420,7 +542,7 @@ export default function SettingsPage() {
       <Dialog open={confirmDeleteAll} onOpenChange={setConfirmDeleteAll}>
         <DialogContent
           title="Delete everything stored in this browser?"
-          description="All games, analyses, Passbook puzzles, profiles and settings will be removed from this device. Exported files are not affected."
+          description="All games, analyses, Passbook puzzles, lesson notes, replay attempts, weekly goals, profiles and settings will be removed from this device. Exported files are not affected."
         >
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmDeleteAll(false)} disabled={busy === 'deleteAll'}>

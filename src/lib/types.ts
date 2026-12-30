@@ -6,7 +6,7 @@ export type Score =
 
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'daily' | 'unknown';
 export type GameResult = 'win' | 'loss' | 'draw';
-export type GameSource = 'chesscom' | 'pgn' | 'sample';
+export type GameSource = 'chesscom' | 'pgn' | 'sample' | 'online';
 
 export interface PlayerRef {
   name: string;
@@ -123,6 +123,8 @@ export interface Analysis {
   deepTargets?: number[];
   createdAt?: number;
   updatedAt?: number;
+  /** Unix ms when the complete analysis finished; used for V2 weekly goal eligibility. */
+  completedAt?: number;
 }
 
 export interface PuzzlesExport {
@@ -163,18 +165,33 @@ export interface Puzzle {
   correctCount: number;
   lastResult?: PuzzleResult;
   lastAttemptAt?: number;
+  /** Optional post-attempt self-reflection. Separate from engine correctness. */
+  confidence?: PuzzleConfidence;
 }
+
+export type PuzzleConfidence = 'knew' | 'guessed' | 'learned';
 
 export type Tone = 'gentle' | 'direct' | 'quiet';
 export type DepthSetting = 'quick' | 'standard' | 'deep';
 export type ThemeSetting = 'dark' | 'light' | 'system';
+
+export type SoundPreset = 'balanced' | 'quiet' | 'off';
 
 export interface AppSettings {
   theme: ThemeSetting;
   tone: Tone;
   thinkFirst: boolean;
   depth: DepthSetting;
+  /** Master sound gate. */
   sound: boolean;
+  soundPreset: SoundPreset;
+  /** Master effects volume, 0–1. */
+  soundVolume: number;
+  /** Board/game cues volume, 0–1. */
+  gameVolume: number;
+  /** UI/coach cues volume, 0–1. */
+  uiVolume: number;
+  reducedSensory: boolean;
   showCoordinates: boolean;
 }
 
@@ -184,8 +201,75 @@ export const DEFAULT_SETTINGS: AppSettings = {
   thinkFirst: true,
   depth: 'standard',
   sound: true,
+  soundPreset: 'balanced',
+  soundVolume: 0.7,
+  gameVolume: 0.8,
+  uiVolume: 0.55,
+  reducedSensory: false,
   showCoordinates: true,
 };
+
+export type ReplayStatus = 'in_progress' | 'won' | 'lost' | 'abandoned';
+
+export interface ReplayAttempt {
+  id: string;
+  userKey: string;
+  sourceGameId: string;
+  sourcePly: number;
+  /** Position the challenge starts from (before the user's move). */
+  initialFen: string;
+  userColor: Color;
+  /** Principal variation that proves the position is winning, in UCI. */
+  bestLine: string[];
+  status: ReplayStatus;
+  /** UCI moves played in the practice game, in order. */
+  moves: string[];
+  elapsedMs: number;
+  analysisVersion: number;
+  startedAt: number;
+  updatedAt: number;
+  completedAt?: number;
+  /** One-sentence verified takeaway shown when the attempt ends. */
+  takeaway?: string;
+}
+
+export interface LessonNote {
+  id: string;
+  userKey: string;
+  gameId: string;
+  ply: number;
+  fen: string;
+  text: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type WeeklyGoalStatus = 'active' | 'completed' | 'dismissed' | 'expired';
+
+export interface WeeklyGoalRecord {
+  id: string;
+  userKey: string;
+  motif: string;
+  title: string;
+  /** Evidence that justified selecting this goal (verified findings). */
+  evidenceWindow: {
+    analysedGames: number;
+    cases: number;
+    affectedGames: number;
+  };
+  targetGames: number;
+  completedGameIds: string[];
+  /** Games that contained the habit and therefore did not count as clean. */
+  failedGameIds: string[];
+  weekStart: number;
+  weekEnd: number;
+  baselineCleanGames: number;
+  baselineWindowGames: number;
+  status: WeeklyGoalStatus;
+  createdAt: number;
+  updatedAt: number;
+  version: number;
+}
 
 export interface ArchiveRecord {
   /** Full Chess.com API URL. */

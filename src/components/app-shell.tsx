@@ -2,15 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect } from 'react';
-import { ClipboardPaste, Dumbbell, Gamepad2, LineChart, Settings } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ClipboardPaste, Dumbbell, Gamepad2, HelpCircle, LineChart, Settings, Users } from 'lucide-react';
 import { Wordmark } from '@/components/brand';
 import { cn } from '@/components/ui/cn';
 import { useSettingsStore } from '@/store/settings';
+import { soundManager } from '@/store/sound';
+import { FirstRunOnboarding, HelpDialog } from '@/components/onboarding';
 import { insightsHref, libraryHref, useUserStore } from '@/store/user';
 
 const NAV = [
   { key: 'games', label: 'Games', icon: Gamepad2 },
+  { key: 'play', label: 'Play', icon: Users },
   { key: 'insights', label: 'Insights', icon: LineChart },
   { key: 'train', label: 'Train', icon: Dumbbell },
   { key: 'import', label: 'Import', icon: ClipboardPaste },
@@ -24,6 +27,9 @@ function useNavItems() {
     switch (item.key) {
       case 'games':
         href = libraryHref(username);
+        break;
+      case 'play':
+        href = '/play';
         break;
       case 'insights':
         href = insightsHref(username);
@@ -58,10 +64,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const hydrateSettings = useSettingsStore((state) => state.hydrate);
   const hydrateUser = useUserStore((state) => state.hydrate);
 
+  const [helpOpen, setHelpOpen] = useState(false);
+
   useEffect(() => {
     hydrateSettings();
     hydrateUser();
+    soundManager.attachGestureListeners();
   }, [hydrateSettings, hydrateUser]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+      if (event.key === '?') {
+        event.preventDefault();
+        setHelpOpen((value) => !value);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const hideChrome = pathname.startsWith('/review/');
 
@@ -100,14 +122,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : (
             <span className="font-pixel text-sm text-muted">Review</span>
           )}
-          <Link
-            href="/about"
-            className="hidden rounded-lg px-2.5 py-1.5 text-[13px] text-muted transition-colors hover:text-text md:inline-flex"
-          >
-            About
-          </Link>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              aria-label="Help and keyboard shortcuts"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text"
+            >
+              <HelpCircle className="size-[18px]" aria-hidden />
+            </button>
+            <Link
+              href="/about"
+              className="hidden rounded-lg px-2.5 py-1.5 text-[13px] text-muted transition-colors hover:text-text md:inline-flex"
+            >
+              About
+            </Link>
+          </div>
         </div>
       </header>
+      <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      {pathname === '/' ? <FirstRunOnboarding /> : null}
 
       <main id="main" className={cn('flex-1', hideChrome && 'pb-16 md:pb-0')}>
         {children}
@@ -131,7 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur-md md:hidden"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          <div className="mx-auto grid max-w-lg grid-cols-5">
+          <div className="mx-auto grid max-w-xl grid-cols-6">
             {items.map((item) => {
               const Icon = item.icon;
               const active = isActive(pathname, item.key, item.href);

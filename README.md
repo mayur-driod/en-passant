@@ -18,6 +18,8 @@ No account. No upload. No ads. No analytics. Your games stay in this browser.
 - **Passbook** — turns clear mistakes from your reviewed games into puzzles with spaced repetition (1, 3, 7, 16 and 35 days; up to 10 due puzzles a day).
 - **Threat x-ray** — colour-codes your threatened pieces, their takeable pieces and contested pieces.
 - **Themes** — Night study (dark) and light palettes, reduced-motion support, full keyboard play with a typed-move fallback.
+- **V2 learning experience** — semantic sound cues with presets and reduced-sensory mode, first-run guidance and keyboard help, refined SVG charts (evaluation, habits, accuracy, clock, weekly progress), Replay It Out conversion practice, One Thing This Week habit goal, learning recap, adaptive Passbook ordering, confidence reflection, private lesson notes and SVG lesson-card export.
+- **Play Together (V3)** — invite-only private two-player rooms with guest display names, server-authoritative chess/clocks/results, draw/resign/rematch/lock/kick/close/report controls, optional LiveKit audio/video behind a `MediaProvider` adapter (audio-only, mute, camera, device selection), and a shared post-game review with synchronized cursor/follow mode and temporary annotations. See [Play Together deployment](#play-together-deployment).
 
 ## Getting started
 
@@ -55,7 +57,9 @@ Playwright needs Chromium once: `npx playwright install chromium`.
   - library → analysis → coach → summary, with ASKING hiding arrows/eval bar/graph/badges and a reload reusing the cached analysis without constructing a Worker (E1–E3);
   - finishing the whole coach with the keyboard only and the typed-move input (E4);
   - PGN import and Passbook training (solve, box up, reload);
-  - settings persistence, export, delete-all, legal notices and a 360 px mobile overflow check.
+  - settings persistence, export, delete-all, legal notices and a 360 px mobile overflow check;
+  - V2 sound/onboarding/help settings;
+  - V3 two-browser create → invite → join → ready → play → resign → shared review flow, annotation sync and follow mode.
 
 ## How the engine is wired
 
@@ -81,6 +85,19 @@ e2e/                 Playwright fixtures and specs
 ## Data & privacy
 
 All games, analyses, puzzles and settings are stored in this browser (IndexedDB via Dexie, with a small `localStorage` mirror for the user and settings). The only network requests are same-origin calls to this app's `/api/chesscom/**` proxy, which forwards to Chess.com's public API to load a player's profile, stats, archive list and monthly games. There is no backend database, login, analytics, advertising or AI text generation in the MVP. Coach text comes only from templates filled with verified move data; if a motif cannot be proven, Pip uses a safe fallback sentence.
+
+## Play Together deployment
+
+V3 adds a small server-side room service under `src/server/multiplayer/` with route handlers under `src/app/api/rooms/**` and `src/app/api/games/**`.
+
+- **Room/game persistence** — stored as JSON at `.data/multiplayer.json` (override with `EP_DATA_DIR` or `EP_DATA_FILE`; `.data/` is gitignored). This is single-process file storage intended for local use and a constrained pilot where the filesystem persists. Serverless/multi-instance production deployments need a shared transactional database (the spec targets PostgreSQL) and a durable realtime gateway for long-lived connections; the current client polls full snapshots every 750 ms with ordered event sequences for recovery.
+- **Room tokens** — HMAC-SHA256, short-lived (12 h), room-scoped and revocable on kick/close. Set `EP_ROOM_SECRET` (≥ 16 chars) in production. If omitted, a secret is generated at `.data/room-secret` for local/single-process use.
+- **Invites** — high-entropy one-time codes; only an HMAC hash is persisted. Rotate by creating a new room.
+- **Media** — audio/video uses LiveKit via `src/media/livekit.ts` behind the `MediaProvider` interface. Set `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` on the server to issue short-lived scoped tokens. Without them, the call panel explains that media is unavailable and chess works normally. No recording or media storage is implemented.
+- **Retention** — rooms expire after 24 h by default (`MULTIPLAYER_CONFIG.roomExpiryHours`), after which they are closed and no longer joinable. Reports are stored with the room state and are not exposed publicly.
+- **Privacy** — no accounts, telemetry, public discovery, chat or spectator mode. Display names and annotation text are rendered as plain React text with length limits. Completed games are imported into the local library only when a player chooses "Full review in library".
+
+Relevant environment variables are documented in `.env.example`.
 
 ## Licence & credits
 
