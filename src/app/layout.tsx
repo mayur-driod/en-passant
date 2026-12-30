@@ -5,6 +5,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '@fontsource/pixelify-sans';
 import './globals.css';
 import { AppShell } from '@/components/app-shell';
+import { Providers } from '@/components/providers';
 import { ToastViewport } from '@/components/ui/toast';
 import { APP_CONFIG } from '@/lib/config';
 import { Analytics } from '@vercel/analytics/next';
@@ -39,9 +40,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
-        <AppShell>{children}</AppShell>
-        <ToastViewport />
-        {process.env.VERCEL && <Analytics />}
+        <Providers>
+          <AppShell>{children}</AppShell>
+          <ToastViewport />
+          {process.env.VERCEL && <Analytics />}
+        </Providers>
       </body>
     </html>
   );

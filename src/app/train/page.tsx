@@ -12,7 +12,8 @@ import { Badge, Button, Card, Input, Skeleton } from '@/components/ui/primitives
 import { cn } from '@/components/ui/cn';
 import { sameUci } from '@/lib/analysis/classify';
 import { applyUci, parsedMoveFromUci, uciToSan } from '@/lib/analysis/parseGame';
-import { duePuzzles, gradePuzzle, nextDueAt, reviewedTodayCount } from '@/lib/analysis/passbook';
+import { gradePuzzle, nextDueAt, reviewedTodayCount } from '@/lib/analysis/passbook';
+import { applyConfidenceReflection, rankPracticeQueue, recentFailedPuzzleIds } from '@/lib/learning/adaptive';
 import type { CoachArrow } from '@/lib/coach/script';
 import { PASSBOOK_CONFIG } from '@/lib/config';
 import { repos } from '@/lib/db';
@@ -75,6 +76,9 @@ export default function TrainPage() {
   const [sessionDone, setSessionDone] = useState(0);
   const [sessionCorrect, setSessionCorrect] = useState(0);
   const [graded, setGraded] = useState(false);
+  const [goalMotif, setGoalMotif] = useState<string | undefined>(undefined);
+  const [confidenceSaved, setConfidenceSaved] = useState<Puzzle['confidence']>(undefined);
+  const [queueReasons, setQueueReasons] = useState<Record<string, string[]>>({});
   const [bubble, setBubble] = useState<{ text: string; state: PipState }>({
     text: '',
     state: 'idle',
@@ -88,11 +92,20 @@ export default function TrainPage() {
     (async () => {
       try {
         const puzzles = await repos.getPuzzles(activeUsername ? activeKey : undefined);
+        const goals = activeUsername ? await repos.getWeeklyGoals(activeKey) : [];
         if (!active) return;
         const timestamp = Date.now();
         setAllPuzzles(puzzles);
         setNow(timestamp);
-        setQueue(duePuzzles(puzzles, timestamp));
+        const activeGoal = goals.find((goal) => goal.status === 'active' && goal.weekStart <= timestamp && timestamp <= goal.weekEnd);
+        setGoalMotif(activeGoal?.motif);
+        const ranked = rankPracticeQueue(puzzles, {
+          now: timestamp,
+          goalMotif: activeGoal?.motif,
+          recentFailureIds: recentFailedPuzzleIds(puzzles, timestamp),
+        });
+        setQueue(ranked.map((item) => item.puzzle));
+        setQueueReasons(Object.fromEntries(ranked.map((item) => [item.puzzle.id, item.reasons])));
       } catch {
         if (active) {
           setAllPuzzles([]);
@@ -118,6 +131,7 @@ export default function TrainPage() {
     setInputError(null);
     setHintLevel(0);
     setGraded(false);
+    setConfidenceSaved(puzzle.confidence);
     setBubble({
       state: 'idle',
       text:
@@ -243,7 +257,14 @@ export default function TrainPage() {
     }
     setAllPuzzles(puzzles);
     setNow(timestamp);
-    const next = duePuzzles(puzzles, timestamp).filter((item) => !queue.slice(0, index + 1).some((done) => done.id === item.id));
+    const ranked = rankPracticeQueue(puzzles, {
+      now: timestamp,
+      goalMotif,
+      recentFailureIds: recentFailedPuzzleIds(puzzles, timestamp),
+    });
+    const next = ranked
+      .map((item) => item.puzzle)
+      .filter((item) => !queue.slice(0, index + 1).some((done) => done.id === item.id));
     setQueue(next);
     setIndex(0);
   }
@@ -278,6 +299,19 @@ export default function TrainPage() {
     }
     setInputError(null);
     void handleGuess(resolved);
+  }
+
+  async function saveConfidence(value: NonNullable<Puzzle['confidence']>) {
+    if (!puzzle || confidenceSaved) return;
+    const updated = applyConfidenceReflection(puzzle, value);
+    setConfidenceSaved(value);
+    setQueue((items) => items.map((item) => (item.id === updated.id ? updated : item)));
+    setAllPuzzles((items) => items.map((item) => (item.id === updated.id ? updated : item)));
+    try {
+      await repos.savePuzzle(updated);
+    } catch {
+      pushToast('Couldn’t save your reflection in this browser.', 'error');
+    }
   }
 
   const solved = phase === 'solved';
@@ -330,6 +364,7 @@ export default function TrainPage() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="muted">Boxes up to 5</Badge>
+        {goalMotif ? <Badge tone="accent">Weekly goal focus</Badge> : null}
         <Badge tone={stats.dueNow > 0 ? 'accent' : 'muted'}>{stats.dueNow} due</Badge>
         <Badge tone="muted">{stats.reviewed}/{PASSBOOK_CONFIG.dailyLimit} today</Badge>
       </div>
@@ -442,6 +477,9 @@ export default function TrainPage() {
               />
               You played {userColor === 'w' ? 'White' : 'Black'} · Puzzle {index + 1} of {queue.length}
             </span>
+            {queueReasons[puzzle.id]?.includes('goal-motif') ? (
+              <span className="text-accent">Boosted: tied to this week&apos;s goal</span>
+            ) : null}
             {answered ? (
               <span className="inline-flex items-center gap-2.5">
                 <span className="inline-flex items-center gap-1"><span className="inline-block h-[3px] w-4 rounded bg-good" aria-hidden /> Best</span>
@@ -578,6 +616,38 @@ export default function TrainPage() {
                       <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-good-soft text-[10px] font-semibold text-good">3</span>
                       <span className="text-text">{puzzle.lesson.fix}</span>
                     </p>
+                  </div>
+
+                  <div className="rounded-xl border border-border bg-surface-2/40 p-3">
+                    <p className="text-xs text-muted">
+                      Optional reflection — separate from correctness: how did that feel?
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Confidence reflection">
+                      {([
+                        ['knew', 'I knew it'],
+                        ['guessed', 'I guessed'],
+                        ['learned', 'Learned something'],
+                      ] as const).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={confidenceSaved === value}
+                          disabled={Boolean(confidenceSaved) && confidenceSaved !== value}
+                          onClick={() => void saveConfidence(value)}
+                          className={cn(
+                            'rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
+                            confidenceSaved === value
+                              ? 'border-accent/60 bg-accent-soft text-text'
+                              : 'border-border bg-surface text-muted hover:border-border-strong hover:text-text',
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {confidenceSaved ? (
+                      <p className="mt-1.5 text-[11px] text-muted">Reflection saved. It never changes your box or due date.</p>
+                    ) : null}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">

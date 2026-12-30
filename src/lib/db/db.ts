@@ -1,5 +1,14 @@
 import Dexie, { type Table } from 'dexie';
-import type { Analysis, ArchiveRecord, ProfileRecord, Puzzle, StoredGame } from '@/lib/types';
+import type {
+  Analysis,
+  ArchiveRecord,
+  LessonNote,
+  ProfileRecord,
+  Puzzle,
+  ReplayAttempt,
+  StoredGame,
+  WeeklyGoalRecord,
+} from '@/lib/types';
 
 export interface SettingRow {
   key: string;
@@ -13,6 +22,9 @@ export class EnPassantDatabase extends Dexie {
   settings!: Table<SettingRow, string>;
   puzzles!: Table<Puzzle, string>;
   profiles!: Table<ProfileRecord, string>;
+  notes!: Table<LessonNote, string>;
+  replayAttempts!: Table<ReplayAttempt, string>;
+  weeklyGoals!: Table<WeeklyGoalRecord, string>;
 
   constructor(name = 'en-passant') {
     super(name);
@@ -24,6 +36,22 @@ export class EnPassantDatabase extends Dexie {
       puzzles: 'id, userKey, gameId, dueAt, box, [userKey+dueAt]',
       profiles: 'userKey',
     });
+    // V2 additive stores. Existing games, analyses, puzzles and settings are kept as-is.
+    this.version(2)
+      .stores({
+        games: 'id, userKey, endTime, timeClass, [userKey+endTime]',
+        analyses: 'gameId',
+        archives: 'url, fetchedAt',
+        settings: 'key',
+        puzzles: 'id, userKey, gameId, dueAt, box, [userKey+dueAt]',
+        profiles: 'userKey',
+        notes: 'id, gameId, userKey, ply, [userKey+gameId]',
+        replayAttempts: 'id, userKey, sourceGameId, sourcePly, status, [sourceGameId+sourcePly]',
+        weeklyGoals: 'id, userKey, status, weekStart',
+      })
+      .upgrade(async () => {
+        // New stores start empty; existing V1 rows are preserved by Dexie.
+      });
   }
 }
 

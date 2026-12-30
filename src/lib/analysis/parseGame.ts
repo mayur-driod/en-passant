@@ -231,7 +231,7 @@ export function buildStoredGameFromPgn(args: {
   pgn: string;
   userColor: Color;
   userKey: string;
-  source?: 'pgn' | 'sample';
+  source?: 'pgn' | 'sample' | 'online';
   endTime?: number;
 }): StoredGame {
   const parsed = parsePgn(args.pgn);

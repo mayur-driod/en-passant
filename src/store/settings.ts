@@ -3,17 +3,55 @@ import { z } from 'zod';
 import { repos } from '@/lib/db';
 import { DEFAULT_SETTINGS, type AppSettings, type ThemeSetting } from '@/lib/types';
 
+const volume = z.number().min(0).max(1);
+
 const settingsSchema = z.object({
   theme: z.enum(['dark', 'light', 'system']),
   tone: z.enum(['gentle', 'direct', 'quiet']),
   thinkFirst: z.boolean(),
   depth: z.enum(['quick', 'standard', 'deep']),
   sound: z.boolean(),
+  soundPreset: z.enum(['balanced', 'quiet', 'off']),
+  soundVolume: volume,
+  gameVolume: volume,
+  uiVolume: volume,
+  reducedSensory: z.boolean(),
   showCoordinates: z.boolean(),
 });
 
 export const THEME_STORAGE_KEY = 'ep:theme';
 const SETTINGS_STORAGE_KEY = 'ep:settings';
+
+function normalizeSettings(candidate: unknown): AppSettings {
+  const parsed = settingsSchema.safeParse(candidate);
+  if (parsed.success) return parsed.data;
+  // Recover individual V1 fields when a new V2 field is invalid or missing.
+  if (candidate && typeof candidate === 'object') {
+    const record = candidate as Record<string, unknown>;
+    const merged = { ...DEFAULT_SETTINGS, ...record };
+    const next = settingsSchema.safeParse(merged);
+    if (next.success) return next.data;
+  }
+  return DEFAULT_SETTINGS;
+}
+
+/** Apply a named sound preset to volumes and the master gate. */
+export function presetPatch(preset: AppSettings['soundPreset']): Partial<AppSettings> {
+  const values = SOUND_PRESETS[preset];
+  return {
+    soundPreset: preset,
+    sound: preset !== 'off',
+    soundVolume: values.volume,
+    gameVolume: values.gameVolume,
+    uiVolume: values.uiVolume,
+  };
+}
+
+const SOUND_PRESETS: Record<AppSettings['soundPreset'], { volume: number; gameVolume: number; uiVolume: number }> = {
+  balanced: { volume: 0.7, gameVolume: 0.8, uiVolume: 0.55 },
+  quiet: { volume: 0.35, gameVolume: 0.5, uiVolume: 0.25 },
+  off: { volume: 0, gameVolume: 0, uiVolume: 0 },
+};
 
 function readMirror(): Record<string, unknown> | null {
   try {
@@ -82,8 +120,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     const stored = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
     const mirror = readMirror();
     const candidate = { ...DEFAULT_SETTINGS, ...(stored ?? {}), ...(mirror ?? {}) };
-    const parsed = settingsSchema.safeParse(candidate);
-    const settings: AppSettings = parsed.success ? parsed.data : DEFAULT_SETTINGS;
+    const settings = normalizeSettings(candidate);
     set({ settings, hydrated: true });
     applyTheme(settings.theme);
 
@@ -97,7 +134,17 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
   update: async (patch) => {
     const previous = get().settings;
-    const next: AppSettings = { ...previous, ...patch };
+    let next: AppSettings = { ...previous, ...patch };
+    // Keep the preset label coherent when the user edits a preset or volume.
+    if (patch.soundPreset !== undefined) {
+      next = { ...next, ...presetPatch(patch.soundPreset) };
+    } else if (patch.sound === false) {
+      next = { ...next, soundPreset: 'off' };
+    } else if (patch.sound === true && previous.sound === false) {
+      next = { ...next, ...presetPatch(previous.soundPreset === 'off' ? 'balanced' : previous.soundPreset) };
+    } else if (patch.soundVolume !== undefined || patch.gameVolume !== undefined || patch.uiVolume !== undefined) {
+      next = { ...next, soundPreset: 'balanced' };
+    }
     set({ settings: next });
     if (patch.theme !== undefined) applyTheme(next.theme);
     writeMirror(next);

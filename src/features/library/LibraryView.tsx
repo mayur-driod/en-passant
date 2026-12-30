@@ -315,6 +315,27 @@ export function LibraryView({ username: rawUsername }: { username: string }) {
     };
   }, [username, userKey, reloadTick, loadOneMonth, refreshAnalyses, setUser]);
 
+  // Pick up games or analyses that arrived from account sync (e.g. another device).
+  useEffect(() => {
+    const onLibraryChanged = () => {
+      if (!userKey) return;
+      void (async () => {
+        try {
+          const cachedGames = await cachedGamesFor(userKey);
+          const chessGames = cachedGames.filter((game) => game.source === 'chesscom');
+          if (chessGames.length > 0) {
+            setGames((current) => mergeGames(chessGames, current));
+            void refreshAnalyses(chessGames);
+          }
+        } catch {
+          // A sync refresh is best-effort; keep the current list.
+        }
+      })();
+    };
+    window.addEventListener('ep:library-changed', onLibraryChanged);
+    return () => window.removeEventListener('ep:library-changed', onLibraryChanged);
+  }, [userKey, mergeGames, refreshAnalyses]);
+
   // Refresh review status whenever the game list or depth changes.
   useEffect(() => {
     if (games.length === 0) return;

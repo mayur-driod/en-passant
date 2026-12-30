@@ -101,7 +101,7 @@ export default function ImportPage() {
         <h1 className="mt-2 text-3xl font-semibold text-balance sm:text-4xl">Paste a PGN</h1>
         <p className="mt-2 text-muted text-pretty">
           For games from today, non-Chess.com sites, or over-the-board games you typed up. The game is saved
-          only in this browser, keyed by a hash of the text.
+          in this browser, keyed by a hash of the text, and syncs with your account when you are signed in.
         </p>
       </div>
 
@@ -234,7 +234,8 @@ export default function ImportPage() {
               </li>
               <li className="flex gap-2">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-                Pasted games can&apos;t be looked up again, so they live only in this browser.
+                Pasted games can&apos;t be looked up again, so they live in this browser — and sync with your account
+                when you sign in.
               </li>
             </ol>
             {username ? (

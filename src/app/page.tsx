@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, Brain, Clock3, Eye, Layers, Lock, Sparkles, Target, XCircle, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, Brain, Cloud, Clock3, Eye, Gamepad2, Layers, Lock, LogIn, ShieldCheck, Sparkles, Target, XCircle, CheckCircle2 } from 'lucide-react';
 import { Board } from '@/components/board/Board';
 import { Pip } from '@/components/pip/Pip';
 import { Badge, Button, Card, Input } from '@/components/ui/primitives';
@@ -17,7 +18,7 @@ const HERO_FEN = 'rn1qkbnr/ppp2ppp/3p4/4p3/2B1P1b1/2N2N2/PPPP1PPP/R1BQK2R w KQkq
 const STEPS = [
   {
     title: 'Bring your games',
-    body: 'Enter your Chess.com username or paste a PGN. Nothing is uploaded or stored on a server.',
+    body: 'Enter your Chess.com username or paste a PGN. Without an account, games stay in this browser.',
     icon: Layers,
   },
   {
@@ -60,9 +61,11 @@ const FEATURES = [
 
 export default function LandingPage() {
   const router = useRouter();
+  const { data: session, status: sessionStatus } = useSession();
   const [username, setUsername] = useState('');
   const [error, setError] = useState<string | null>(null);
   const currentUsername = useUserStore((state) => state.username);
+  const signedInName = session?.user?.username ?? session?.user?.name ?? session?.user?.email ?? 'your account';
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -140,7 +143,7 @@ export default function LandingPage() {
                 </Button>
                 <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
                   <Lock className="size-3.5" aria-hidden />
-                  No account. No upload. Games stay on this device.
+                  Works without an account. Games stay on this device unless you sign in.
                 </span>
               </div>
               {currentUsername ? (
@@ -153,6 +156,57 @@ export default function LandingPage() {
                 </p>
               ) : null}
             </form>
+
+            {/* Account callout: impossible to miss on the home page */}
+            {sessionStatus === 'authenticated' ? (
+              <div
+                data-testid="home-account-card"
+                className="mt-5 flex max-w-xl flex-col gap-3 rounded-2xl border border-good/25 bg-[linear-gradient(135deg,var(--good-soft),transparent_70%)] p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-good/25 bg-surface/70 text-good">
+                    <Cloud className="size-[18px]" aria-hidden />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-text">Signed in as {signedInName}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                      Your saved games, analyses and Passbook synced with this account.
+                    </p>
+                  </div>
+                </div>
+                <Link href="/account" className="shrink-0" data-testid="home-library-cta">
+                  <Button variant="secondary" size="sm" className="w-full sm:w-auto">
+                    <Gamepad2 className="size-4" aria-hidden />
+                    Open my games
+                  </Button>
+                </Link>
+              </div>
+            ) : sessionStatus === 'unauthenticated' ? (
+              <div
+                data-testid="home-account-card"
+                className="mt-5 flex max-w-xl flex-col gap-3 rounded-2xl border border-accent/25 bg-[linear-gradient(135deg,var(--accent-soft),transparent_72%)] p-4 shadow-[0_18px_40px_-30px_color-mix(in_srgb,var(--accent)_65%,transparent)] sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-accent/25 bg-surface/70 text-accent">
+                    <Cloud className="size-[18px]" aria-hidden />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-text">Keep your games in your account</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                      Sign in to save pasted games, Play Together results and reviews across devices. Optional — local
+                      play stays local.
+                    </p>
+                  </div>
+                </div>
+                <Link href="/login?callbackUrl=%2Faccount" className="shrink-0" data-testid="home-signin-cta">
+                  <Button variant="primary" className="auth-cta w-full sm:w-auto">
+                    <LogIn className="size-4" aria-hidden />
+                    Sign in
+                    <ArrowRight className="size-3.5" aria-hidden />
+                  </Button>
+                </Link>
+              </div>
+            ) : null}
           </div>
 
           {/* Hero visual */}
@@ -302,17 +356,34 @@ export default function LandingPage() {
               <div>
                 <h2 className="text-2xl font-semibold text-balance sm:text-3xl">Your next game is worth a second look.</h2>
                 <p className="mt-1.5 max-w-xl text-sm text-muted">
-                  {APP_CONFIG.name} is free, open source under GPL-3.0-or-later, and works without an account.
-                  Bring a game and meet Pip at the first turning point.
+                  {APP_CONFIG.name} is free, open source under GPL-3.0-or-later, and works without an account — or sign
+                  in to keep your games across devices. Bring a game and meet Pip at the first turning point.
                 </p>
               </div>
             </div>
-            <Link href={`/review/${SAMPLE_GAME_ID}`} className="shrink-0">
-              <Button variant="primary" size="lg">
-                Try a sample game
-                <ArrowRight className="size-4" aria-hidden />
-              </Button>
-            </Link>
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center">
+              {sessionStatus === 'authenticated' ? (
+                <Link href="/account">
+                  <Button variant="secondary" size="lg" className="w-full sm:w-auto">
+                    <ShieldCheck className="size-4" aria-hidden />
+                    My saved games
+                  </Button>
+                </Link>
+              ) : sessionStatus === 'unauthenticated' ? (
+                <Link href="/login?callbackUrl=%2Faccount" data-testid="home-signin-footer-cta">
+                  <Button variant="secondary" size="lg" className="w-full sm:w-auto">
+                    <LogIn className="size-4" aria-hidden />
+                    Sign in to save games
+                  </Button>
+                </Link>
+              ) : null}
+              <Link href={`/review/${SAMPLE_GAME_ID}`}>
+                <Button variant="primary" size="lg" className="w-full sm:w-auto">
+                  Try a sample game
+                  <ArrowRight className="size-4" aria-hidden />
+                </Button>
+              </Link>
+            </div>
           </div>
         </div>
       </section>

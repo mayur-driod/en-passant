@@ -398,6 +398,69 @@ button:disabled {
   50% { opacity: 1; }
 }
 
+/* ── Auth pages ─────────────────────────────────────────────────────────── */
+.auth-ambient {
+  background:
+    radial-gradient(760px 380px at 18% 0%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 68%),
+    radial-gradient(680px 360px at 86% 8%, color-mix(in srgb, var(--idea) 12%, transparent), transparent 70%);
+}
+
+.auth-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: radial-gradient(ellipse at 40% 30%, black 20%, transparent 78%);
+}
+
+.auth-cta {
+  background: linear-gradient(
+    135deg,
+    var(--accent) 0%,
+    color-mix(in srgb, var(--accent) 78%, #fff 22%) 100%
+  );
+  box-shadow:
+    0 14px 30px -14px color-mix(in srgb, var(--accent) 72%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.auth-cta:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    0 18px 36px -14px color-mix(in srgb, var(--accent) 78%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.auth-card {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 45px 90px -45px rgba(0, 0, 0, 0.75),
+    0 12px 30px -18px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme='light'] .auth-card {
+  box-shadow:
+    0 1px 2px rgba(29, 31, 39, 0.05),
+    0 45px 90px -48px rgba(29, 31, 39, 0.45),
+    0 12px 30px -20px rgba(29, 31, 39, 0.18);
+}
+
+@keyframes authFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.auth-float {
+  animation: authFloat 5.5s ease-in-out infinite;
+}
+
+.auth-float-slow {
+  animation: authFloat 7s ease-in-out -2.5s infinite;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

@@ -32,7 +32,14 @@ import {
   type AnalysedEntry,
   type TrendPoint,
 } from '@/lib/analysis/insights';
-import type { Analysis } from '@/lib/types';
+import {
+  dismissWeeklyGoal,
+  generateWeeklyGoal,
+  summarizeWeeklyGoal,
+  updateWeeklyGoal,
+} from '@/lib/learning/weeklyGoal';
+import { buildWeeklyProgressSeries, rollingAccuracy } from '@/lib/charts/transforms';
+import type { Analysis, WeeklyGoalRecord } from '@/lib/types';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
@@ -114,6 +121,8 @@ export function InsightsView({ username }: { username: string }) {
   const [entries, setEntries] = useState<AnalysedEntry[]>([]);
   const [puzzleCount, setPuzzleCount] = useState(0);
   const [totalGames, setTotalGames] = useState(0);
+  const [weeklyGoal, setWeeklyGoal] = useState<WeeklyGoalRecord | null>(null);
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -128,9 +137,21 @@ export function InsightsView({ username }: { username: string }) {
           const analysis = analyses.get(game.id);
           if (analysis && analysis.status === 'complete') complete.push({ game, analysis });
         }
+        const existingGoals = await repos.getWeeklyGoals(userKey);
+        const generated = generateWeeklyGoal(complete, existingGoals, { userKey, now });
+        let savedGoal: WeeklyGoalRecord | null = null;
+        if (generated) {
+          const updated = updateWeeklyGoal(generated, complete, now);
+          if (updated !== generated || !existingGoals.some((goal) => goal.id === generated.id)) {
+            await repos.saveWeeklyGoal(updated);
+          }
+          savedGoal = updated;
+        }
+        if (!active) return;
         setEntries(complete);
         setPuzzleCount(puzzles.length);
         setTotalGames(games.length);
+        setWeeklyGoal(savedGoal);
         setState('ready');
       } catch {
         if (active) setState('error');
@@ -139,14 +160,32 @@ export function InsightsView({ username }: { username: string }) {
     return () => {
       active = false;
     };
-  }, [userKey]);
+  }, [userKey, now]);
 
   const fingerprint = useMemo(() => computeHabitFingerprint(entries), [entries]);
-  const goal = useMemo(() => computeWeeklyGoal(entries, fingerprint), [entries, fingerprint]);
+  const v1Goal = useMemo(() => computeWeeklyGoal(entries, fingerprint), [entries, fingerprint]);
+  const goal = useMemo(
+    () => (weeklyGoal ? summarizeWeeklyGoal(weeklyGoal, entries, now) : null),
+    [weeklyGoal, entries, now],
+  );
+  const weeklySeries = useMemo(
+    () =>
+      goal
+        ? buildWeeklyProgressSeries({
+            weekStart: goal.goal.weekStart,
+            completed: goal.evidence
+              .filter((item) => item.outcome === 'clean')
+              .map((item) => ({ gameId: item.gameId, completedAt: item.completedAt })),
+            targetGames: goal.goal.targetGames,
+          })
+        : [],
+    [goal],
+  );
   const openings = useMemo(() => computeOpeningStats(entries), [entries]);
   const phases = useMemo(() => computePhaseStats(entries), [entries]);
   const clock = useMemo(() => computeClockStats(entries), [entries]);
   const trend = useMemo(() => computeAccuracyTrend(entries), [entries]);
+  const rollingTrend = useMemo(() => rollingAccuracy(trend, 3), [trend]);
 
   const libraryHref = `/u/${encodeURIComponent(username)}`;
 
@@ -318,12 +357,15 @@ export function InsightsView({ username }: { username: string }) {
                 </h2>
                 {goal ? (
                   <>
-                    <p className="mt-2 text-xl font-semibold text-balance">{goal.title}</p>
+                    <p className="mt-2 text-xl font-semibold text-balance">{goal.goal.title}</p>
                     <p className="mt-1 text-sm text-muted">
-                      Stay clean in {goal.targetGames} recent games. {goal.completedGames} of {goal.windowGames} so far.
+                      Week of {new Date(goal.goal.weekStart).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}.
+                      Evidence: {goal.goal.evidenceWindow.analysedGames} analysed games, {goal.goal.evidenceWindow.cases} verified
+                      cases across {goal.goal.evidenceWindow.affectedGames} games. Baseline: {goal.goal.baselineCleanGames}/
+                      {goal.goal.baselineWindowGames} clean games.
                     </p>
-                    <div className="mt-3 grid grid-cols-3 gap-2">
-                      {Array.from({ length: goal.targetGames }).map((_, index) => {
+                    <div className="mt-3 grid grid-cols-5 gap-2" role="progressbar" aria-valuemin={0} aria-valuemax={goal.goal.targetGames} aria-valuenow={goal.completedGames} aria-label="Weekly goal progress">
+                      {Array.from({ length: goal.goal.targetGames }).map((_, index) => {
                         const done = index < goal.completedGames;
                         return (
                           <div
@@ -340,10 +382,68 @@ export function InsightsView({ username }: { username: string }) {
                         );
                       })}
                     </div>
+                    <p className="mt-2 text-xs text-muted">
+                      {goal.completedGames}/{goal.goal.targetGames} clean qualifying games · {goal.failedGames} with the habit ·{' '}
+                      {goal.remaining === 0 ? 'target reached' : `${goal.remaining} to go`}
+                      {goal.expired ? ' · week ended (kept for history)' : ''}
+                    </p>
+                    {weeklySeries.length > 0 ? (
+                      <div className="mt-3" aria-label="Weekly progress by day">
+                        <div className="flex h-14 items-end gap-1.5">
+                          {weeklySeries.map((day) => (
+                            <div key={day.label} className="flex flex-1 flex-col items-center justify-end gap-1">
+                              <div
+                                className="w-full rounded-t bg-accent/80"
+                                style={{ height: `${Math.max(2, day.ratio * 44)}px` }}
+                                title={`${day.label}: ${day.count ?? 0} clean ${day.count === 1 ? 'game' : 'games'}`}
+                              />
+                              <span className="font-mono text-[9px] text-muted">{day.label}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="sr-only">
+                          Clean qualifying games by weekday this week:{' '}
+                          {weeklySeries.map((day) => `${day.label} ${day.count ?? 0}`).join(', ')}.
+                        </p>
+                      </div>
+                    ) : null}
+                    {goal.evidence.length > 0 ? (
+                      <ul className="mt-3 space-y-1 border-t border-border pt-2.5 text-xs">
+                        {goal.evidence.slice(0, 4).map((item) => (
+                          <li key={item.gameId} className="flex items-center justify-between gap-2">
+                            <Link href={`/review/${encodeURIComponent(item.gameId)}`} className="font-mono text-text underline-offset-2 hover:underline">
+                              {item.gameId.slice(0, 10)}
+                            </Link>
+                            <Badge tone={item.outcome === 'clean' ? 'good' : 'warning'}>
+                              {item.outcome === 'clean' ? 'clean' : 'habit seen'}
+                            </Badge>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {goal.goal.status === 'active' ? (
+                      <button
+                        type="button"
+                        className="mt-3 text-xs text-muted underline-offset-2 hover:text-text hover:underline"
+                        onClick={async () => {
+                          const dismissed = dismissWeeklyGoal(goal.goal, Date.now());
+                          setWeeklyGoal(dismissed);
+                          try {
+                            await repos.saveWeeklyGoal(dismissed);
+                          } catch {
+                            // Keep in memory.
+                          }
+                        }}
+                      >
+                        Pause this goal for the week (history kept)
+                      </button>
+                    ) : null}
                   </>
                 ) : (
                   <p className="mt-2 text-sm text-muted text-pretty">
-                    Once your fingerprint has a top habit, it turns into a small weekly target here.
+                    {v1Goal
+                      ? 'Keep reviewing — your top habit needs enough verified evidence before it becomes a weekly goal.'
+                      : 'Keep reviewing — a goal appears once your fingerprint shows a recurring verified habit (5 reviewed games, 3 cases).'}
                   </p>
                 )}
               </Card>
@@ -387,8 +487,19 @@ export function InsightsView({ username }: { username: string }) {
                 </Badge>
               ) : null}
             </div>
+            <p className="mt-2 text-xs text-muted">
+              {trend.length >= 2
+                ? `${trend.length} reviewed games, oldest to newest. Latest ${trend[trend.length - 1].accuracy.toFixed(1)}%, rolling 3-game average ${rollingTrend[rollingTrend.length - 1]?.value.toFixed(1)}% (${rollingTrend[rollingTrend.length - 1]?.sampleCount} game sample). Small samples are directional, not proof of improvement.`
+                : 'One reviewed game so far. At least two games are needed to describe a trend.'}
+            </p>
             <div className="mt-4">
               <TrendChart points={trend} />
+              {trend.length >= 2 ? (
+                <p className="mt-2 font-mono text-[11px] text-muted">
+                  Rolling 3-game average:{' '}
+                  {rollingTrend.map((point) => `${point.value.toFixed(1)}%`).join(' → ')}
+                </p>
+              ) : null}
             </div>
           </Card>
 

@@ -3,10 +3,12 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Brain,
   Check,
+  Cloud,
   Database,
   Download,
   Eye,
@@ -19,18 +21,22 @@ import {
   ShieldCheck,
   Sun,
   Trash2,
+  UserRound,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { AccountSyncStatus } from '@/features/account/AccountSyncStatus';
+import { clearAccountLibrary, clearAccountUserData, setAccountSyncPaused } from '@/features/account/sync';
 import { Pip } from '@/components/pip/Pip';
 import { Badge, Button, Card, Skeleton } from '@/components/ui/primitives';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { cn } from '@/components/ui/cn';
-import { analysisVersionFor, type AnalysisDepthSetting } from '@/lib/config';
+import { analysisVersionFor, SOUND_CONFIG, type AnalysisDepthSetting } from '@/lib/config';
 import { repos } from '@/lib/db';
 import type { AppSettings, ThemeSetting, Tone } from '@/lib/types';
-import { useSettingsStore } from '@/store/settings';
+import { presetPatch, useSettingsStore } from '@/store/settings';
+import { soundManager, useSoundStore } from '@/store/sound';
 import { pushToast } from '@/store/toast';
 import { useUserStore } from '@/store/user';
 
@@ -64,10 +70,14 @@ export default function SettingsPage() {
   const settings = useSettingsStore((state) => state.settings);
   const hydrated = useSettingsStore((state) => state.hydrated);
   const update = useSettingsStore((state) => state.update);
+  const autoplayBlocked = useSoundStore((state) => state.autoplayBlocked);
   const resetSettings = useSettingsStore((state) => state.reset);
   const activeUsername = useUserStore((state) => state.username);
   const activeKey = useUserStore((state) => state.userKey);
   const setUser = useUserStore((state) => state.setUser);
+  const { data: session, status: sessionStatus } = useSession();
+  const signedIn = sessionStatus === 'authenticated';
+  const accountName = session?.user?.username ?? session?.user?.name ?? session?.user?.email ?? 'your account';
 
   const [counts, setCounts] = useState<Counts | null>(null);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
@@ -124,7 +134,16 @@ export default function SettingsPage() {
 
   async function handleDeleteAll() {
     setBusy('deleteAll');
+    setAccountSyncPaused(true);
+    let remoteError: string | null = null;
     try {
+      if (signedIn) {
+        try {
+          await clearAccountLibrary();
+        } catch (error) {
+          remoteError = error instanceof Error ? error.message : 'The account copy could not be removed.';
+        }
+      }
       await repos.deleteAll();
       resetSettings();
       setUser('');
@@ -135,10 +154,17 @@ export default function SettingsPage() {
       }
       setConfirmDeleteAll(false);
       await refreshCounts();
-      pushToast('All local data was deleted from this browser.', 'success');
+      if (remoteError) {
+        pushToast(`Local data was deleted, but the account copy could not be removed: ${remoteError}`, 'error');
+      } else if (signedIn) {
+        pushToast('All local and account library data was deleted.', 'success');
+      } else {
+        pushToast('All local data was deleted from this browser.', 'success');
+      }
     } catch {
       pushToast('Couldn’t delete everything. Close other tabs of this app and try again.', 'error');
     } finally {
+      setAccountSyncPaused(false);
       setBusy(null);
     }
   }
@@ -146,16 +172,32 @@ export default function SettingsPage() {
   async function handleDeleteUser() {
     if (!activeUsername) return;
     setBusy('deleteUser');
+    setAccountSyncPaused(true);
+    let remoteError: string | null = null;
     try {
+      if (signedIn) {
+        try {
+          await clearAccountUserData(activeKey);
+        } catch (error) {
+          remoteError = error instanceof Error ? error.message : 'The account copy could not be removed.';
+        }
+      }
       await repos.deleteUserData(activeKey);
       const name = activeUsername;
       setUser('');
       setConfirmDeleteUser(false);
       await refreshCounts();
-      pushToast(`Deleted the saved data for @${name}.`, 'success');
+      if (remoteError) {
+        pushToast(`Local data for @${name} was deleted, but the account copy could not be removed: ${remoteError}`, 'error');
+      } else if (signedIn) {
+        pushToast(`Deleted the saved data for @${name} from this browser and your account.`, 'success');
+      } else {
+        pushToast(`Deleted the saved data for @${name}.`, 'success');
+      }
     } catch {
       pushToast('Couldn’t delete that player’s data. Try again.', 'error');
     } finally {
+      setAccountSyncPaused(false);
       setBusy(null);
     }
   }
@@ -167,8 +209,9 @@ export default function SettingsPage() {
           <p className="text-xs font-semibold tracking-[0.14em] text-accent uppercase">Settings</p>
           <h1 className="mt-1 text-3xl font-semibold text-balance sm:text-4xl">Make it yours</h1>
           <p className="mt-1.5 max-w-xl text-sm text-muted text-pretty">
-            Everything is stored in this browser. There is no account and nothing is sent to a server except the
-            public Chess.com requests needed to load your games.
+            By default everything is stored in this browser and works without an account. Sign in to sync your saved
+            games, analyses and Passbook across devices; nothing else leaves this browser except the public Chess.com
+            requests needed to load your games.
           </p>
         </div>
         <Pip state="idle" size={4} className="hidden sm:block" />
@@ -230,16 +273,136 @@ export default function SettingsPage() {
                 <Switch checked={settings.showCoordinates} onCheckedChange={(value) => void patch({ showCoordinates: value })} ariaLabel="Show board coordinates" />
               </div>
 
-              <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
-                <div>
-                  <p className="flex items-center gap-1.5 text-sm font-medium">
-                    {settings.sound ? <Volume2 className="size-4 text-muted" aria-hidden /> : <VolumeX className="size-4 text-muted" aria-hidden />}
-                    Sound
-                  </p>
-                  <p className="text-xs text-muted">Short synthesized cues for correct and missed moves. No sound files are downloaded.</p>
-                </div>
-                <Switch checked={settings.sound} onCheckedChange={(value) => void patch({ sound: value })} ariaLabel="Sound effects" />
+            </div>
+          </Card>
+
+          {/* Sound */}
+          <Card className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  {settings.sound ? <Volume2 className="size-5 text-accent" aria-hidden /> : <VolumeX className="size-5 text-muted" aria-hidden />}
+                  Sound
+                </h2>
+                <p className="mt-1 max-w-xl text-sm text-muted text-pretty">
+                  Short locally synthesized cues. No audio files are downloaded, so there are no third-party sound
+                  licences. Sound never carries meaning on its own.
+                </p>
               </div>
+              <Switch checked={settings.sound} onCheckedChange={(value) => void patch({ sound: value })} ariaLabel="Master sound" />
+            </div>
+            {autoplayBlocked ? (
+              <p className="mt-3 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning">
+                Your browser blocked audio until you interact with the page. Click “Preview” or press a key to enable it.
+              </p>
+            ) : null}
+            <div className="mt-4 space-y-4">
+              <div>
+                <p className="text-sm font-medium">Preset</p>
+                <div role="group" aria-label="Sound preset" className="mt-2 grid grid-cols-3 gap-2">
+                  {(['balanced', 'quiet', 'off'] as const).map((preset) => {
+                    const active = settings.soundPreset === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => void patch(presetPatch(preset))}
+                        className={cn(
+                          'rounded-xl border px-3 py-2 text-xs font-medium capitalize transition-colors duration-150',
+                          active
+                            ? 'border-accent/60 bg-accent-soft text-text ring-1 ring-accent/30'
+                            : 'border-border bg-surface-2 text-muted hover:border-border-strong hover:text-text',
+                        )}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block text-xs text-muted">
+                  <span className="mb-1 flex justify-between">
+                    <span>Master volume</span>
+                    <span className="font-mono">{Math.round(settings.soundVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.soundVolume}
+                    aria-label="Master sound volume"
+                    onChange={(event) => void patch({ soundVolume: Number(event.target.value) })}
+                    className="w-full accent-[var(--accent)]"
+                  />
+                </label>
+                <label className="block text-xs text-muted">
+                  <span className="mb-1 flex justify-between">
+                    <span>Board and game</span>
+                    <span className="font-mono">{Math.round(settings.gameVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.gameVolume}
+                    aria-label="Game sound volume"
+                    onChange={(event) => void patch({ gameVolume: Number(event.target.value) })}
+                    className="w-full accent-[var(--accent)]"
+                  />
+                </label>
+                <label className="block text-xs text-muted">
+                  <span className="mb-1 flex justify-between">
+                    <span>Coaching and UI</span>
+                    <span className="font-mono">{Math.round(settings.uiVolume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.uiVolume}
+                    aria-label="UI and coaching sound volume"
+                    onChange={(event) => void patch({ uiVolume: Number(event.target.value) })}
+                    className="w-full accent-[var(--accent)]"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => void soundManager.preview('piece.move')}>
+                  Preview move
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void soundManager.preview('coach.correct')}>
+                  Preview correct
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void soundManager.preview('game.checkmate')}>
+                  Preview checkmate
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => void patch(presetPatch('balanced'))}>
+                  Reset sound defaults
+                </Button>
+              </div>
+              <div className="flex items-start justify-between gap-4 border-t border-border pt-4">
+                <div>
+                  <p className="text-sm font-medium">Reduced sensory mode</p>
+                  <p className="text-xs text-muted">
+                    Softens sound, drops non-essential cues and suppresses decorative motion. Essential results stay
+                    visible as text and icons.
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.reducedSensory}
+                  onCheckedChange={(value) => void patch({ reducedSensory: value })}
+                  ariaLabel="Reduced sensory mode"
+                />
+              </div>
+              <p className="text-[11px] text-muted">
+                Sound taxonomy v{SOUND_CONFIG.version} · {SOUND_CONFIG.blocksPerLowPriorityWindow} UI ticks per 250 ms window ·
+                Quiet Pip tone keeps coaching narration silent independently of board sounds.
+              </p>
             </div>
           </Card>
 
@@ -340,6 +503,55 @@ export default function SettingsPage() {
             </p>
           </Card>
 
+          {/* Account */}
+          <Card className="p-5" data-testid="settings-account">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-lg font-semibold">
+                  <UserRound className="size-5 text-accent" aria-hidden />
+                  Account &amp; sync
+                </h2>
+                <p className="mt-1 max-w-xl text-sm text-muted text-pretty">
+                  An account is optional. When you are signed in, your games, analyses and Passbook sync with your
+                  account; Settings and device preferences stay local.
+                </p>
+              </div>
+              {signedIn ? (
+                <Badge tone="good">
+                  <Cloud className="size-3" aria-hidden />
+                  Signed in
+                </Badge>
+              ) : (
+                <Badge tone="muted">Signed out</Badge>
+              )}
+            </div>
+            {signedIn ? (
+              <div className="mt-4 space-y-3">
+                <p className="text-sm text-text">
+                  Signed in as <span className="font-medium">{accountName}</span>
+                </p>
+                <AccountSyncStatus />
+                <Link href="/account" className="inline-flex">
+                  <Button variant="secondary" size="sm">
+                    Open your saved games
+                  </Button>
+                </Link>
+              </div>
+            ) : (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2/40 p-3.5">
+                <p className="text-xs leading-relaxed text-muted">
+                  You are playing locally. Sign in to keep your saved games and analyses with your account and open them
+                  on another device.
+                </p>
+                <Link href="/login?callbackUrl=%2Fsettings" data-testid="settings-signin">
+                  <Button variant="primary" size="sm">
+                    Sign in
+                  </Button>
+                </Link>
+              </div>
+            )}
+          </Card>
+
           {/* Data */}
           <Card className="p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -349,8 +561,7 @@ export default function SettingsPage() {
                   Your data
                 </h2>
                 <p className="mt-1 max-w-xl text-sm text-muted text-pretty">
-                  Games, analyses, Passbook puzzles and settings live in IndexedDB in this browser. Export gives you a
-                  single JSON file you can keep or inspect.
+                  Games, analyses, Passbook puzzles, lesson notes, replay attempts, weekly goals and settings live in IndexedDB in this browser (with an optional synced copy under your account for library data). Export gives you a single JSON file you can keep or inspect.
                 </p>
               </div>
               <Badge tone="good">
@@ -400,7 +611,7 @@ export default function SettingsPage() {
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-text">Delete everything</p>
                   <p className="text-xs text-muted">
-                    Removes all games, analyses, puzzles, profiles and settings from this browser. This can&apos;t be undone.
+                    Removes all games, analyses, puzzles, notes, replay attempts, weekly goals, profiles and settings from this browser{signedIn ? ' and removes the library copy saved to your account' : ''}. This can&apos;t be undone.
                   </p>
                 </div>
                 <Button variant="danger" size="sm" onClick={() => setConfirmDeleteAll(true)} disabled={busy !== null}>
@@ -420,7 +631,7 @@ export default function SettingsPage() {
       <Dialog open={confirmDeleteAll} onOpenChange={setConfirmDeleteAll}>
         <DialogContent
           title="Delete everything stored in this browser?"
-          description="All games, analyses, Passbook puzzles, profiles and settings will be removed from this device. Exported files are not affected."
+          description="All games, analyses, Passbook puzzles, lesson notes, replay attempts, weekly goals, profiles and settings will be removed from this device. If you are signed in, the library copy saved to your account is removed too. Exported files are not affected."
         >
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmDeleteAll(false)} disabled={busy === 'deleteAll'}>
@@ -437,7 +648,7 @@ export default function SettingsPage() {
       <Dialog open={confirmDeleteUser} onOpenChange={setConfirmDeleteUser}>
         <DialogContent
           title={activeUsername ? `Delete data for @${activeUsername}?` : 'Delete player data?'}
-          description="This removes this player’s games, analyses and Passbook puzzles from this browser. Other players and settings stay."
+          description={`This removes this player’s games, analyses and Passbook puzzles from this browser${signedIn ? ' and removes the matching library rows from your account' : ''}. Other players and settings stay.`}
         >
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmDeleteUser(false)} disabled={busy === 'deleteUser'}>
