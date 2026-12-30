@@ -24,6 +24,7 @@
     "@radix-ui/react-select": "2.5.3",
     "@radix-ui/react-switch": "1.4.8",
     "@radix-ui/react-tooltip": "1.5.3",
+    "@vercel/analytics": "2.0.1",
     "botid": "^1.5.17",
     "chess.js": "1.4.0",
     "clsx": "2.1.1",

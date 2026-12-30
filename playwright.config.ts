@@ -36,6 +36,13 @@ export default defineConfig({
       LIVEKIT_URL: '',
       LIVEKIT_API_KEY: '',
       LIVEKIT_API_SECRET: '',
+      // Keep local E2E hermetic even when .env.local contains production-like
+      // Postgres integration URLs. Tests intentionally exercise JSON stores.
+      ENPASSANT_DATABASE_URL_POOLED: '',
+      ENPASSANT_POSTGRES_URL: '',
+      ENPASSANT_PRISMA_DATABASE_URL: '',
+      DATABASE_URL: '',
+      POSTGRES_URL: '',
     },
   },
 });
