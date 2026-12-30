@@ -56,6 +56,8 @@ export interface ClockState {
   activeSide: Side;
   turnStartedAt: number;
   untimed: boolean;
+  /** True until White makes the first move of the game; clocks do not tick before then. */
+  pendingFirstMove?: boolean;
   version: number;
 }
 
@@ -185,6 +187,7 @@ export interface ClockSnapshot {
   activeSide: Side;
   incrementMs: number;
   untimed: boolean;
+  pendingFirstMove: boolean;
   serverTimestamp: number;
   version: number;
 }
@@ -198,11 +201,13 @@ export function clockSnapshot(clock: ClockState, now: number): ClockSnapshot {
       activeSide: clock.activeSide,
       incrementMs: 0,
       untimed: true,
+      pendingFirstMove: false,
       serverTimestamp: now,
       version: clock.version,
     };
   }
-  const elapsed = Math.max(0, now - clock.turnStartedAt);
+  const pendingFirstMove = Boolean(clock.pendingFirstMove);
+  const elapsed = pendingFirstMove ? 0 : Math.max(0, now - clock.turnStartedAt);
   const activeRemaining = Math.max(0, (clock.activeSide === 'w' ? clock.whiteMs : clock.blackMs) - elapsed);
   return {
     whiteMs: clock.activeSide === 'w' ? activeRemaining : Math.max(0, clock.whiteMs),
@@ -210,6 +215,7 @@ export function clockSnapshot(clock: ClockState, now: number): ClockSnapshot {
     activeSide: clock.activeSide,
     incrementMs: clock.incrementMs,
     untimed: false,
+    pendingFirstMove,
     serverTimestamp: now,
     version: clock.version,
   };
@@ -217,7 +223,7 @@ export function clockSnapshot(clock: ClockState, now: number): ClockSnapshot {
 
 /** True when the side to move has run out of time at `now`. */
 export function isFlagged(clock: ClockState, now: number): boolean {
-  if (clock.untimed) return false;
+  if (clock.untimed || clock.pendingFirstMove) return false;
   const snapshot = clockSnapshot(clock, now);
   const remaining = snapshot.activeSide === 'w' ? snapshot.whiteMs : snapshot.blackMs;
   return remaining <= 0;
@@ -225,6 +231,16 @@ export function isFlagged(clock: ClockState, now: number): boolean {
 
 /** Apply a legal move to the clock, crediting the increment to the mover. */
 export function applyClockAfterMove(clock: ClockState, now: number): ClockState {
+  if (clock.pendingFirstMove) {
+    // White's first move starts the clock for Black; no time is charged and no increment is granted.
+    return {
+      ...clock,
+      pendingFirstMove: false,
+      activeSide: clock.activeSide === 'w' ? 'b' : 'w',
+      turnStartedAt: now,
+      version: clock.version + 1,
+    };
+  }
   if (clock.untimed) {
     return {
       ...clock,

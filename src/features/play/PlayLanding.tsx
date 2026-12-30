@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { useState } from 'react';
 import { ArrowRight, Clock3, Copy, ShieldCheck, Users } from 'lucide-react';
 import { Alert, Badge, Button, Card, Input, Label, Select, SegmentedControl } from '@/components/ui/primitives';
@@ -13,7 +14,9 @@ const TIME_OPTIONS: TimeControlPreset[] = ['untimed', '5+0', '10+0', '10+5'];
 
 export function PlayLanding() {
   const router = useRouter();
-  const [createName, setCreateName] = useState('');
+  const { data: session } = useSession();
+  const signedInName = session?.user?.username ?? session?.user?.name ?? '';
+  const [createName, setCreateName] = useState<string | null>(null);
   const [timeControl, setTimeControl] = useState<TimeControlPreset>('10+0');
   const [colourChoice, setColourChoice] = useState<ColourAssignment>('white');
   const [mediaDefault, setMediaDefault] = useState<'off' | 'audio' | 'video'>('off');
@@ -21,9 +24,12 @@ export function PlayLanding() {
   const [createError, setCreateError] = useState<string | null>(null);
 
   const [joinCode, setJoinCode] = useState('');
-  const [joinName, setJoinName] = useState('');
+  const [joinName, setJoinName] = useState<string | null>(null);
   const [joinBusy, setJoinBusy] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+
+  const createNameValue = createName ?? signedInName;
+  const joinNameValue = joinName ?? signedInName;
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
@@ -32,7 +38,7 @@ export function PlayLanding() {
     setCreateBusy(true);
     try {
       const created = await createRoomRequest({
-        displayName: createName.trim(),
+        displayName: createNameValue.trim(),
         timeControl,
         colourChoice,
         mediaDefault,
@@ -58,7 +64,7 @@ export function PlayLanding() {
         setJoinBusy(false);
         return;
       }
-      const joined = await joinRoomRequest(code, joinName.trim());
+      const joined = await joinRoomRequest(code, joinNameValue.trim());
       storeRoomToken(joined.roomId, joined.token);
       router.push(`/play/room/${encodeURIComponent(joined.roomId)}`);
     } catch (error) {
@@ -78,7 +84,7 @@ export function PlayLanding() {
           <p className="mt-3 text-sm leading-relaxed text-muted text-pretty">
             Create a private two-player chess room, share a one-time invite, play a server-timed game, then review the
             same position together with verified coaching. Audio and video are optional — the board and clocks work
-            without them.
+            without them. Clocks start when White makes the first move.
           </p>
         </div>
         <Pip state="cheer" className="h-20! w-20!" />
@@ -89,14 +95,14 @@ export function PlayLanding() {
           <Users className="size-5 text-accent" aria-hidden />
           <h2 className="mt-2 text-sm font-semibold">Invite-only, two players</h2>
           <p className="mt-1 text-xs text-muted text-pretty">
-            No public room list, matchmaking or accounts. Guests join with a display name and a one-time code.
+            No public room list or matchmaking. Guests join with a display name and a one-time code; signing in is optional.
           </p>
         </Card>
         <Card className="p-4">
           <Clock3 className="size-5 text-accent" aria-hidden />
           <h2 className="mt-2 text-sm font-semibold">Server-authoritative chess</h2>
           <p className="mt-1 text-xs text-muted text-pretty">
-            Moves, colours, clocks and results come from the server. Clocks keep running if someone disconnects.
+            Moves, colours, clocks and results come from the server. Clocks start after White&apos;s first move and keep running if someone disconnects.
           </p>
         </Card>
         <Card className="p-4">
@@ -121,7 +127,7 @@ export function PlayLanding() {
               <Input
                 id="host-name"
                 data-testid="host-name"
-                value={createName}
+                value={createNameValue}
                 onChange={(event) => setCreateName(event.target.value)}
                 placeholder="e.g. Alex"
                 maxLength={MULTIPLAYER_CONFIG.maxDisplayNameLength}
@@ -194,7 +200,7 @@ export function PlayLanding() {
               type="submit"
               variant="primary"
               loading={createBusy}
-              disabled={createName.trim().length < 2}
+              disabled={createNameValue.trim().length < 2}
               data-testid="create-room-submit"
             >
               Create private room
@@ -227,7 +233,7 @@ export function PlayLanding() {
               <Input
                 id="join-display-name"
                 data-testid="join-display-name"
-                value={joinName}
+                value={joinNameValue}
                 onChange={(event) => setJoinName(event.target.value)}
                 placeholder="e.g. Sam"
                 maxLength={MULTIPLAYER_CONFIG.maxDisplayNameLength}
@@ -246,7 +252,7 @@ export function PlayLanding() {
               type="submit"
               variant="secondary"
               loading={joinBusy}
-              disabled={joinName.trim().length < 2 || joinCode.trim().length < 8}
+              disabled={joinNameValue.trim().length < 2 || joinCode.trim().length < 8}
               data-testid="join-room-submit"
             >
               Join room

@@ -87,7 +87,10 @@ function useLiveClock(clock: ClockSnapshot | undefined, active: boolean): { whit
   const base = anchor?.clock ?? clock;
   if (!base) return { whiteMs: 0, blackMs: 0 };
   if (base.untimed) return { whiteMs: 0, blackMs: 0 };
-  const elapsed = active && base.activeSide && anchor && nowMs > 0 ? Math.max(0, nowMs - anchor.localAt) : 0;
+  const elapsed =
+    active && base.activeSide && !base.pendingFirstMove && anchor && nowMs > 0
+      ? Math.max(0, nowMs - anchor.localAt)
+      : 0;
   const whiteMs = base.whiteMs - (base.activeSide === 'w' ? elapsed : 0);
   const blackMs = base.blackMs - (base.activeSide === 'b' ? elapsed : 0);
   return { whiteMs: Math.max(0, whiteMs), blackMs: Math.max(0, blackMs) };
@@ -745,6 +748,11 @@ export function RoomClient({ roomId }: { roomId: string }) {
       {game && room.status !== 'CLOSED' ? (
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:items-start">
           <section className="mx-auto w-full max-w-[640px]" aria-label="Live game">
+            {!game.clock.untimed && game.clock.pendingFirstMove && game.status !== 'FINISHED' ? (
+              <p className="mb-2 text-center text-[11px] text-muted" data-testid="clock-pending-note">
+                Clocks start when White makes the first move.
+              </p>
+            ) : null}
             <div className="mb-2 grid grid-cols-2 gap-2">
               <ClockCard
                 name={mySide === 'w' ? snapshot.you.displayName : game.blackName}

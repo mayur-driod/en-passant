@@ -80,6 +80,36 @@ describe('multiplayer pure state and clocks', () => {
     expect(next.turnStartedAt).toBe(1_010_000);
   });
 
+  it('keeps clocks paused until White makes the first move', () => {
+    const clock = {
+      whiteMs: 300_000,
+      blackMs: 300_000,
+      incrementMs: 5_000,
+      activeSide: 'w' as const,
+      turnStartedAt: 1_000_000,
+      untimed: false,
+      pendingFirstMove: true,
+      version: 1,
+    };
+    // Even well past the time control, nothing ticks or flags before the first move.
+    expect(isFlagged(clock, 1_000_000 + 10 * 60_000)).toBe(false);
+    const waiting = clockSnapshot(clock, 1_500_000);
+    expect(waiting.whiteMs).toBe(300_000);
+    expect(waiting.blackMs).toBe(300_000);
+    expect(waiting.pendingFirstMove).toBe(true);
+    const started = applyClockAfterMove(clock, 1_500_000);
+    expect(started.whiteMs).toBe(300_000);
+    expect(started.blackMs).toBe(300_000);
+    expect(started.pendingFirstMove).toBe(false);
+    expect(started.activeSide).toBe('b');
+    expect(started.turnStartedAt).toBe(1_500_000);
+    // Black's clock now runs and receives the increment after moving.
+    expect(clockSnapshot(started, 1_510_000).blackMs).toBe(290_000);
+    const blackMoved = applyClockAfterMove(started, 1_510_000);
+    expect(blackMoved.blackMs).toBe(295_000);
+    expect(blackMoved.whiteMs).toBe(300_000);
+  });
+
   it('transitions room readiness only when both players are ready', () => {
     const now = 1000;
     const room: RoomRecord = {
@@ -449,7 +479,7 @@ describe('multiplayer room service', () => {
     expect(snapshot.game?.pgn).toContain('e4');
   });
 
-  it('credits increment after a legal move in 10+5', () => {
+  it('pauses clocks before the first move and credits increment after later moves in 10+5', () => {
     const clock = { now: 20_000_000 };
     const { service } = makeService({ clock });
     const created = service.createRoom(
@@ -459,16 +489,32 @@ describe('multiplayer room service', () => {
     const joined = service.joinRoom({ inviteCode: created.inviteCode, displayName: 'Bob' });
     service.setReady(created.roomId, created.token, { ready: true });
     service.setReady(created.roomId, joined.token, { ready: true });
-    service.startGame(created.roomId, created.token);
-    clock.now += 10_000;
+    const started = service.startGame(created.roomId, created.token);
+    expect(started.game?.clock.pendingFirstMove).toBe(true);
+    // Waiting beyond the full time control before White moves must not flag or drain either clock.
+    clock.now += 11 * 60_000;
+    const waiting = service.getSnapshot(created.roomId, created.token);
+    expect(waiting.game?.status).toBe('ACTIVE');
+    expect(waiting.game?.clock.whiteMs).toBe(600_000);
+    expect(waiting.game?.clock.blackMs).toBe(600_000);
     const after = service.submitMove(created.roomId, created.token, {
       uci: 'd2d4',
       expectedPly: 0,
       clientMoveId: 'increment-1',
     });
-    expect(after.game?.clock.whiteMs).toBe(600_000 - 10_000 + 5_000);
+    expect(after.game?.clock.whiteMs).toBe(600_000);
     expect(after.game?.clock.blackMs).toBe(600_000);
     expect(after.game?.clock.activeSide).toBe('b');
+    expect(after.game?.clock.pendingFirstMove).toBe(false);
+    clock.now += 10_000;
+    const reply = service.submitMove(created.roomId, joined.token, {
+      uci: 'd7d5',
+      expectedPly: 1,
+      clientMoveId: 'increment-2',
+    });
+    expect(reply.game?.clock.whiteMs).toBe(600_000);
+    expect(reply.game?.clock.blackMs).toBe(600_000 - 10_000 + 5_000);
+    expect(reply.game?.clock.activeSide).toBe('w');
   });
 
   it('handles checkmate and stalemate/draw terminal conditions with PGN', () => {

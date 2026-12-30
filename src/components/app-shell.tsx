@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { signOut, useSession } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ClipboardPaste, Dumbbell, Gamepad2, HelpCircle, LineChart, Settings, Users } from 'lucide-react';
+import { ClipboardPaste, Dumbbell, Gamepad2, HelpCircle, LineChart, LogIn, LogOut, Settings, Users } from 'lucide-react';
 import { Wordmark } from '@/components/brand';
 import { cn } from '@/components/ui/cn';
 import { useSettingsStore } from '@/store/settings';
@@ -63,8 +64,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const items = useNavItems();
   const hydrateSettings = useSettingsStore((state) => state.hydrate);
   const hydrateUser = useUserStore((state) => state.hydrate);
+  const { data: session, status: sessionStatus } = useSession();
 
   const [helpOpen, setHelpOpen] = useState(false);
+  const signedInName = session?.user?.username ?? session?.user?.name ?? session?.user?.email ?? '';
 
   useEffect(() => {
     hydrateSettings();
@@ -123,6 +126,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="font-pixel text-sm text-muted">Review</span>
           )}
           <div className="flex items-center gap-1">
+            {sessionStatus === 'authenticated' ? (
+              <>
+                <span
+                  className="hidden max-w-32 truncate rounded-lg px-2 py-1 text-xs font-medium text-muted sm:inline"
+                  data-testid="nav-user"
+                  title={signedInName}
+                >
+                  {signedInName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void signOut({ redirectTo: '/' })}
+                  aria-label="Sign out"
+                  data-testid="nav-signout"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text"
+                >
+                  <LogOut className="size-[17px]" aria-hidden />
+                </button>
+              </>
+            ) : sessionStatus === 'unauthenticated' ? (
+              <Link
+                href="/login"
+                aria-label="Sign in"
+                data-testid="nav-signin"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text"
+              >
+                <LogIn className="size-[17px]" aria-hidden />
+                <span className="hidden sm:inline">Sign in</span>
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={() => setHelpOpen(true)}

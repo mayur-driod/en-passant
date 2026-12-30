@@ -5,6 +5,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '@fontsource/pixelify-sans';
 import './globals.css';
 import { AppShell } from '@/components/app-shell';
+import { Providers } from '@/components/providers';
 import { ToastViewport } from '@/components/ui/toast';
 import { APP_CONFIG } from '@/lib/config';
 
@@ -38,8 +39,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
-        <AppShell>{children}</AppShell>
-        <ToastViewport />
+        <Providers>
+          <AppShell>{children}</AppShell>
+          <ToastViewport />
+        </Providers>
       </body>
     </html>
   );

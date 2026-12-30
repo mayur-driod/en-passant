@@ -898,6 +898,7 @@ export class MultiplayerService {
         activeSide: 'w',
         turnStartedAt: now,
         untimed: tc.untimed,
+        pendingFirstMove: !tc.untimed,
         version: 1,
       },
       drawOffer: null,
