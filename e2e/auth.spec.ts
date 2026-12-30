@@ -16,6 +16,11 @@ test.describe('Account sign-in', () => {
 
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'Sign in to En Passant' })).toBeVisible();
+    await expect(page.getByTestId('auth-password')).toHaveAttribute('type', 'password');
+    await page.getByTestId('auth-signin-password-toggle').click();
+    await expect(page.getByTestId('auth-password')).toHaveAttribute('type', 'text');
+    await page.getByTestId('auth-signin-password-toggle').click();
+    await expect(page.getByTestId('auth-password')).toHaveAttribute('type', 'password');
     await page.getByTestId('auth-mode-signup').click();
     await page.getByTestId('auth-username').fill(username);
     await page.getByTestId('auth-email').fill(email);

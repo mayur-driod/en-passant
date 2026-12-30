@@ -24,6 +24,7 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       AUTH_SECRET: 'e2e-auth-secret-0123456789abcdef0123456789abcdef',
+      AUTH_URL: `http://localhost:${PORT}`,
       AUTH_DEV_MAILBOX: '1',
       AUTH_GOOGLE_ID: 'e2e-google-client-id',
       AUTH_GOOGLE_SECRET: 'e2e-google-client-secret',

@@ -85,7 +85,7 @@ test.describe('Settings and shell', () => {
       page.on('pageerror', (error) => consoleErrors.push(error.message));
       await mockChesscom(page);
 
-      for (const path of ['/', '/import', '/settings', '/about', '/train', '/u/testplayer', '/u/testplayer/insights']) {
+      for (const path of ['/', '/import', '/settings', '/about', '/train', '/login', '/u/testplayer', '/u/testplayer/insights']) {
         await page.goto(path, { waitUntil: 'networkidle' });
         await page.waitForTimeout(350);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
